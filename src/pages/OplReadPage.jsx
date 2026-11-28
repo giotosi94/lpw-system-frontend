@@ -27,12 +27,13 @@ export default function OplReadPage() {
 
   useEffect(() => {
     const oplId = searchParams.get('opl')
+    const letturaId = searchParams.get('lettura')
     if (!oplId) return
 
     const openOpl = async () => {
       try {
         const res = await api.get(`/documenti/${oplId}`)
-        setSelected(res.data)
+        setSelected({ ...res.data, letturaId })
       } catch (err) {
         console.error(err)
       }
@@ -48,10 +49,10 @@ export default function OplReadPage() {
     }
   }
 
-  const openDocumento = async documentoId => {
+  const openDocumento = async (documentoId, letturaId) => {
     try {
       const res = await api.get(`/documenti/${documentoId}`)
-      setSelected(res.data)
+      setSelected({ ...res.data, letturaId })
     } catch (err) {
       alert('Errore apertura documento: ' + (err.response?.data?.detail || err.message))
     }
@@ -111,7 +112,7 @@ export default function OplReadPage() {
 
               <button
                 type="button"
-                onClick={() => openDocumento(item.document_id)}
+                onClick={() => openDocumento(item.document_id, item._id)}
                 className="w-full bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-light flex items-center justify-center gap-2"
               >
                 <Eye size={16} />
@@ -187,6 +188,7 @@ function OplConfirmModal({ documento, onClose, onConfirmed }) {
     try {
       const res = await api.post(`/opl-letture/${documento._id}/conferma`, {
         confirmation_text: 'Confermo di aver letto e compreso',
+        lettura_id: documento.letturaId || undefined,
         risposte: quiz ? answers : [],
       })
       if (res.data?.confermata === false) {
