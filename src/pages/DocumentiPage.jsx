@@ -320,9 +320,6 @@ export default function DocumentiPage() {
                           <Send size={16} />
                         </button>
                       )}
-                      <button type="button" onClick={() => doc.originale_file_id ? downloadBlob(`/documenti/${doc._id}/originale`, doc.file_name_originale || doc.numero) : downloadBlob(`/documenti/${doc._id}/file`, doc.file_name)} className="text-green-600 hover:bg-green-50 p-1 rounded" title="Scarica">
-                        <Download size={16} />
-                      </button>
                       <button type="button" onClick={() => setEditingDoc(doc)} className="text-yellow-600 hover:bg-yellow-50 p-1 rounded" title="Modifica">
                         <Edit2 size={16} />
                       </button>
