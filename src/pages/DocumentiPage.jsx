@@ -53,12 +53,11 @@ const COLUMNS = [
   { key: 'titolo', label: 'Titolo' },
   { key: 'reparto', label: 'Reparto' },
   { key: 'linea', label: 'Linea' },
-  { key: 'versione', label: 'Versione' },
   { key: 'stato', label: 'Stato' },
   { key: 'azioni', label: 'Azioni' },
 ]
 
-const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, reparto: 160, linea: 120, versione: 90, stato: 120, azioni: 150 }
+const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, reparto: 160, linea: 120, stato: 120, azioni: 150 }
 
 function readWidths() {
   try {
@@ -97,6 +96,8 @@ export default function DocumentiPage() {
   const [filterLinea, setFilterLinea] = useState('')
   const [editingDoc, setEditingDoc] = useState(null)
   const [previewDoc, setPreviewDoc] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const deletePending = useRef(false)
   const [choiceOpen, setChoiceOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [sopOpen, setSopOpen] = useState(false)
@@ -156,16 +157,22 @@ export default function DocumentiPage() {
     window.addEventListener('mouseup', stop)
   }
 
-  const deleteDoc = async (id) => {
-    if (!confirm('Vuoi davvero eliminare questo documento?')) return
+  const deleteDoc = async (doc) => {
+    if (!isAdmin || deletePending.current) return
+    if (!window.confirm(`Eliminare ${doc.tipo} ${numeroBreve(doc.numero)} - ${doc.titolo}?`)) return
+    deletePending.current = true
+    setDeleting(true)
     try {
-      await api.delete(`/documenti/${id}`)
-      load()
+      await api.delete(`/documenti/${doc._id}`)
+      setPreviewDoc(null)
+      await load()
     } catch (err) {
-      alert('Errore: ' + (err.response?.data?.detail || err.message))
+      alert(err.response?.status === 403 ? 'Non hai il permesso di eliminare questo documento.' : 'Errore: ' + (err.response?.data?.detail || err.message))
+    } finally {
+      deletePending.current = false
+      setDeleting(false)
     }
   }
-
   return (
     <div>
       <div className="flex flex-wrap justify-between items-start gap-3 mb-5">
@@ -270,15 +277,22 @@ export default function DocumentiPage() {
           </thead>
           <tbody>
             {documenti.length === 0 ? (
-              <tr><td colSpan="8" className="text-center text-gray-400 py-8">Nessun documento</td></tr>
+              <tr><td colSpan={COLUMNS.length} className="text-center text-gray-400 py-8">Nessun documento</td></tr>
             ) : (
               sorted.map(doc => (
-                <tr key={doc._id} className="border-t hover:bg-gray-50">
+                <tr
+                  key={doc._id}
+                  className="border-t cursor-pointer hover:bg-gray-50 focus-within:bg-gray-50"
+                  onClick={event => {
+                    if (!event.target.closest('button, a')) setPreviewDoc(doc)
+                  }}
+                >
                   <td className="p-3">
                     <button
                       type="button"
                       onClick={() => setPreviewDoc(doc)}
-                      className="font-mono text-primary font-bold hover:underline"
+                      aria-label={`Apri ${doc.tipo} ${numeroBreve(doc.numero)}: ${doc.titolo}`}
+                      className="font-mono text-primary font-bold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                     >
                       {numeroBreve(doc.numero)}
                     </button>
@@ -287,9 +301,6 @@ export default function DocumentiPage() {
                   <td className="p-3 font-medium truncate" title={doc.titolo}>{doc.titolo}</td>
                   <td className="p-3 text-xs truncate">{doc.reparto || '-'}</td>
                   <td className="p-3 text-xs truncate">{doc.linea || '-'}</td>
-                  <td className="p-3">
-                    <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs">v{doc.versione || 1}</span>
-                  </td>
                   <td className="p-3">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[doc.stato] || STATO_BADGE.Bozza}`}>
                       {doc.stato}
@@ -315,9 +326,6 @@ export default function DocumentiPage() {
                       <button type="button" onClick={() => setEditingDoc(doc)} className="text-yellow-600 hover:bg-yellow-50 p-1 rounded" title="Modifica">
                         <Edit2 size={16} />
                       </button>
-                      <button type="button" onClick={() => deleteDoc(doc._id)} className="text-red-600 hover:bg-red-50 p-1 rounded" title="Elimina">
-                        <Trash2 size={16} />
-                      </button>
                     </div>
                   </td>
                 </tr>
@@ -337,7 +345,14 @@ export default function DocumentiPage() {
       {importOpen && <OplImportModal onClose={() => setImportOpen(false)} onImported={load} />}
       {sopOpen && <SopUploadModal onClose={() => setSopOpen(false)} onSaved={load} />}
       {editingDoc && <EditModal doc={editingDoc} onClose={() => setEditingDoc(null)} onSaved={load} />}
-      {previewDoc && <PreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
+      {previewDoc && (
+        <PreviewModal
+          doc={previewDoc}
+          onClose={() => setPreviewDoc(null)}
+          onDelete={isAdmin ? () => deleteDoc(previewDoc) : undefined}
+          deleting={deleting}
+        />
+      )}
       {publishingDoc && <OplPublishModal documento={publishingDoc} onClose={() => setPublishingDoc(null)} onPublished={load} />}
       {reinvioDoc && <ReinvioModal doc={reinvioDoc} onClose={() => setReinvioDoc(null)} onSent={count => { setReinvioNotice(`Nuova lettura assegnata a ${count} destinatari.`); setReinvioDoc(null) }} />}
       {reportDoc && <OplReadReportModal documento={reportDoc} onClose={() => setReportDoc(null)} />}
@@ -466,7 +481,7 @@ export function SopUploadModal({ onClose, onSaved, initial = {} }) {
   )
 }
 
-export function PreviewModal({ doc, onClose }) {
+export function PreviewModal({ doc, onClose, onDelete, deleting = false }) {
   const fileType = getFileType(doc.file_name)
   const isNativa = doc.formato === 'nativa' && doc.opl_data
   const canShow = fileType === 'pdf' || fileType === 'image' || (isNativa && doc.file_id)
@@ -555,12 +570,24 @@ export function PreviewModal({ doc, onClose }) {
                 <Download size={16} /> Scarica
               </button>
             )}
-            <button type="button" onClick={onClose} className="hover:bg-primary-light p-1.5 rounded">
+            <button type="button" onClick={onClose} disabled={deleting} aria-label="Chiudi anteprima" className="hover:bg-primary-light p-1.5 rounded disabled:opacity-50">
               <X size={20} />
             </button>
           </div>
         </div>
-        <div className="flex-1 overflow-hidden bg-gray-100">{content}</div>
+        <div className="flex-1 min-h-0 overflow-hidden bg-gray-100">{content}</div>
+        {onDelete && (
+          <div className="shrink-0 border-t px-4 py-2">
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              className="flex items-center gap-1.5 rounded px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              <Trash2 size={16} /> {deleting ? 'Eliminazione...' : 'Elimina documento'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
