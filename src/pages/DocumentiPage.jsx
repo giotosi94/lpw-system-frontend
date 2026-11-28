@@ -102,6 +102,8 @@ export default function DocumentiPage() {
   const [sopOpen, setSopOpen] = useState(false)
   const [publishingDoc, setPublishingDoc] = useState(null)
   const [reportDoc, setReportDoc] = useState(null)
+  const [reinvioDoc, setReinvioDoc] = useState(null)
+  const [reinvioNotice, setReinvioNotice] = useState('')
   const [nextOplNumber, setNextOplNumber] = useState('')
   const { items: categorie } = useConfigurations('categorie_documento')
   const user = readUser()
@@ -228,6 +230,7 @@ export default function DocumentiPage() {
         </select>
       </div>
 
+      {reinvioNotice && <p role="status" className="mb-3 text-sm text-green-700">{reinvioNotice}</p>}
       <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-sm table-fixed">
           <colgroup>
@@ -293,7 +296,10 @@ export default function DocumentiPage() {
                     </span>
                   </td>
                   <td className="p-3">
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {isAdmin && doc.pubblicata && doc.stato === 'Approvato' && (
+                        <button type="button" title="Reinvia ai reparti" aria-label="Reinvia ai reparti" onClick={() => { setReinvioNotice(''); setReinvioDoc(doc) }} className="text-purple-600 hover:bg-purple-50 p-1 rounded"><Send size={16} /></button>
+                      )}
                       {doc.pubblicata ? (
                         <button type="button" onClick={() => setReportDoc(doc)} className="text-indigo-600 hover:bg-indigo-50 p-1 rounded" title="Report letture">
                           <BarChart3 size={16} />
@@ -333,6 +339,7 @@ export default function DocumentiPage() {
       {editingDoc && <EditModal doc={editingDoc} onClose={() => setEditingDoc(null)} onSaved={load} />}
       {previewDoc && <PreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
       {publishingDoc && <OplPublishModal documento={publishingDoc} onClose={() => setPublishingDoc(null)} onPublished={load} />}
+      {reinvioDoc && <ReinvioModal doc={reinvioDoc} onClose={() => setReinvioDoc(null)} onSent={count => { setReinvioNotice(`Nuova lettura assegnata a ${count} destinatari.`); setReinvioDoc(null) }} />}
       {reportDoc && <OplReadReportModal documento={reportDoc} onClose={() => setReportDoc(null)} />}
     </div>
   )
@@ -757,5 +764,84 @@ function SelectField({ label, value, options, onChange, disabled = false }) {
         {withCurrent(options, value).map(option => <option key={option} value={option}>{option}</option>)}
       </select>
     </label>
+  )
+}
+
+
+function ReinvioModal({ doc, onClose, onSent }) {
+  const [reparti, setReparti] = useState([])
+  const [selected, setSelected] = useState([])
+  const [scadenza, setScadenza] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [history, setHistory] = useState(null)
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const pending = useRef(false)
+  const request = useRef(null)
+  useEffect(() => {
+    let live = true
+    api.get('/reparti/').then(res => {
+      if (live) setReparti([...new Set((res.data || []).filter(r => r.attivo !== false && r.nome).map(r => r.nome))].sort((a, b) => a.localeCompare(b, 'it')))
+    }).catch(() => { if (live) setError('Impossibile caricare i reparti.') }).finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [])
+  const errorText = err => typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'Operazione non riuscita. Riprova.'
+  const send = async event => {
+    event.preventDefault()
+    if (pending.current || !selected.length || !scadenza) return
+    const date = new Date(`${scadenza}T23:59:59`)
+    if (!Number.isFinite(date.getTime()) || date <= new Date()) { setError('La scadenza deve essere futura.'); return }
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const payload = { reparti: [...selected].sort(), scadenza: date.toISOString(), versione: Number(doc.versione || 1) }
+      const signature = JSON.stringify(payload)
+      if (request.current?.signature !== signature) {
+        const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+        bytes[6] = (bytes[6] & 15) | 64
+        bytes[8] = (bytes[8] & 63) | 128
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+        const id = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`
+        request.current = { signature, id }
+      }
+      const res = await api.post(`/opl-letture/${doc._id}/reinvia`, { ...payload, richiesta_id: request.current.id })
+      onSent(res.data.destinatari)
+    } catch (err) { setError(errorText(err)) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  const loadHistory = async () => {
+    if (history) { setHistory(null); return }
+    setHistoryBusy(true)
+    setError('')
+    try { setHistory((await api.get(`/opl-letture/${doc._id}/storico-invii`)).data.items || []) }
+    catch (err) { setError(errorText(err)) }
+    finally { setHistoryBusy(false) }
+  }
+  const formatDate = value => value ? new Date(value).toLocaleString('it-IT') : '-'
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <form aria-label="Reinvia ai reparti" onSubmit={send} className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0"><h2 className="font-bold">Reinvia ai reparti</h2><p className="break-words text-sm text-gray-600">{doc.numero} · {doc.titolo} · v{doc.versione || 1}</p></div>
+          <button type="button" aria-label="Chiudi" disabled={busy} onClick={onClose}><X size={18} /></button>
+        </div>
+        <p className="mt-3 text-sm text-gray-600">L’invio richiede una nuova conferma anche a chi ha già letto.</p>
+        <fieldset disabled={busy || loading} className="mt-3 space-y-3">
+          <legend className="text-sm font-semibold">Reparti</legend>
+          <div className="max-h-44 space-y-1 overflow-auto rounded-lg border p-2">
+            {loading ? <p className="text-sm">Caricamento…</p> : reparti.length ? reparti.map(nome => <label key={nome} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(nome)} onChange={e => setSelected(e.target.checked ? [...selected, nome] : selected.filter(item => item !== nome))} />{nome}</label>) : <p className="text-sm">Nessun reparto disponibile.</p>}
+          </div>
+          <label className="block text-sm">Scadenza<input required type="date" value={scadenza} onChange={e => setScadenza(e.target.value)} className="ml-2 rounded border p-1" /></label>
+        </fieldset>
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+        {history && <div className="mt-3 max-h-56 overflow-auto rounded-lg border p-2">{history.length ? history.map(batch => <details key={batch.id} className="border-b py-1 text-sm"><summary className="cursor-pointer">{formatDate(batch.assigned_at)} · v{batch.version} · {batch.righe.filter(row => row.confirmed_at).length}/{batch.righe.length} conferme</summary><ul className="space-y-1 py-2">{batch.righe.map(row => <li key={row.id}>{row.nome || '-'} · {row.reparto || '-'} · {row.confirmed_at ? `Confermata: ${formatDate(row.confirmed_at)}` : `Da leggere entro ${formatDate(row.scadenza)}`}</li>)}</ul></details>) : <p className="text-sm">Nessun invio registrato.</p>}</div>}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <button type="button" disabled={historyBusy || busy} onClick={loadHistory} className="text-sm text-indigo-700 hover:underline">{historyBusy ? 'Caricamento…' : history ? 'Nascondi storico' : 'Storico invii'}</button>
+          <button type="submit" disabled={busy || loading || !selected.length || !scadenza} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? 'Invio…' : 'Invia'}</button>
+        </div>
+      </form>
+    </div>
   )
 }
