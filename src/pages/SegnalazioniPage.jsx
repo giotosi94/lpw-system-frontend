@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { AlertTriangle, Leaf, Plus, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks, ArrowLeft, ChevronRight } from 'lucide-react'
+import { AlertTriangle, Leaf, Plus, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks, ArrowLeft } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ImageUpload from '../components/ImageUpload'
 import DocumentUpload from '../components/DocumentUpload'
@@ -225,17 +225,15 @@ export default function SegnalazioniPage() {
       </div>
 
       {!activeTipo && (
-        <div className="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
-          {TIPI.map(({ id, Icon }) => (
+        <div className="mx-auto grid min-h-[50vh] w-full max-w-4xl grid-cols-1 content-center gap-5 py-8 sm:grid-cols-2 sm:gap-6">
+          {TIPI.map(({ id }) => (
             <button
               key={id}
               type="button"
               onClick={() => openSection(id)}
-              className="flex min-h-14 items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left font-semibold text-primary shadow-sm hover:border-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="flex min-h-[8rem] w-full items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-6 text-center text-2xl font-bold leading-tight text-primary shadow-sm transition-colors hover:border-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[10rem] lg:text-3xl"
             >
-              <Icon size={20} className="shrink-0" aria-hidden="true" />
-              <span className="flex-1">Segnalazioni {id}</span>
-              <ChevronRight size={18} className="shrink-0" aria-hidden="true" />
+              Segnalazioni {id}
             </button>
           ))}
         </div>
