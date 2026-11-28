@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { AlertTriangle, Leaf, Plus, Eye, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks } from 'lucide-react'
+import { AlertTriangle, Leaf, Plus, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ImageUpload from '../components/ImageUpload'
 import DocumentUpload from '../components/DocumentUpload'
@@ -221,23 +221,21 @@ export default function SegnalazioniPage() {
                   <div className="p-6 text-center text-gray-400 text-sm">Nessuna segnalazione</div>
                 ) : (
                   list.map(item => (
-                    <div key={item._id} className="px-5 py-3 flex items-center gap-4 hover:bg-gray-50">
-                      <span className="font-mono text-sm font-bold text-primary w-20">{item.codice}</span>
-                      <span className="flex-1 text-sm text-gray-700 truncate">
+                    <button
+                      type="button"
+                      key={item._id}
+                      onClick={() => setDetail(item)}
+                      className="w-full text-left px-5 py-3 flex items-center gap-4 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <span className="font-mono text-sm font-bold text-primary w-20 shrink-0">{item.codice}</span>
+                      <span className="flex-1 min-w-0 text-sm text-gray-700 truncate">
                         {item.descrizione || 'Senza descrizione'}
                       </span>
                       {item.reparto && <span className="text-xs text-gray-500 hidden md:block">{item.reparto}</span>}
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[item.stato] || 'bg-gray-100 text-gray-700'}`}>
+                      <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[item.stato] || 'bg-gray-100 text-gray-700'}`}>
                         {item.stato}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setDetail(item)}
-                        className="text-primary hover:bg-gray-100 px-3 py-1.5 rounded-lg text-sm flex items-center gap-1"
-                      >
-                        <Eye size={15} /> Consulta
-                      </button>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>
