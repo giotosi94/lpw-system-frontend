@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { AlertTriangle, Leaf, Plus, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks } from 'lucide-react'
+import { AlertTriangle, Leaf, Plus, X, Send, Trash2, Save, CheckCircle2, Lock, Download, Edit2, ListChecks, ArrowLeft, ChevronRight } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ImageUpload from '../components/ImageUpload'
 import DocumentUpload from '../components/DocumentUpload'
@@ -158,6 +158,21 @@ export default function SegnalazioniPage() {
     load()
   }
 
+  const sezione = searchParams.get('sezione')
+  const activeTipo = TIPI.find(tipo => tipo.id.toLowerCase() === sezione)
+
+  const openSection = tipo => {
+    const params = new URLSearchParams(searchParams)
+    params.set('sezione', tipo.toLowerCase())
+    setSearchParams(params)
+  }
+
+  const backToSections = () => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('sezione')
+    setSearchParams(params)
+  }
+
   const byTipo = useMemo(() => {
     const map = { Sicurezza: [], Ambiente: [] }
     items.forEach(item => {
@@ -167,12 +182,25 @@ export default function SegnalazioniPage() {
     return map
   }, [items])
 
+  const SectionIcon = activeTipo?.Icon
+  const sectionItems = activeTipo ? byTipo[activeTipo.id] : []
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Segnalazioni</h1>
-          <p className="text-sm text-gray-500">Segnalazioni di sicurezza e ambiente</p>
+          {activeTipo && (
+            <button
+              type="button"
+              onClick={backToSections}
+              className="mb-2 inline-flex items-center gap-1.5 rounded text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Torna a Segnalazioni
+            </button>
+          )}
+          <h1 className="text-2xl font-bold text-gray-800">
+            {activeTipo ? `Segnalazioni ${activeTipo.id}` : 'Segnalazioni'}
+          </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
         {managedTipi.length > 0 && (
@@ -196,53 +224,64 @@ export default function SegnalazioniPage() {
         </div>
       </div>
 
-      <div className="space-y-4">
-        {TIPI.map(tipo => {
-          const list = byTipo[tipo.id] || []
-          const Icon = tipo.Icon
-          return (
-            <div key={tipo.id} className="bg-white rounded-xl shadow overflow-hidden">
-              <div className="bg-primary text-white px-5 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2 font-bold tracking-wide">
-                  <Icon size={18} /> {tipo.label}
-                </div>
+      {!activeTipo && (
+        <div className="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
+          {TIPI.map(({ id, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => openSection(id)}
+              className="flex min-h-14 items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left font-semibold text-primary shadow-sm hover:border-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Icon size={20} className="shrink-0" aria-hidden="true" />
+              <span className="flex-1">Segnalazioni {id}</span>
+              <ChevronRight size={18} className="shrink-0" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeTipo && (
+        <div className="bg-white rounded-xl shadow overflow-hidden">
+          <div className="bg-primary text-white px-5 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 font-bold tracking-wide">
+              <SectionIcon size={18} aria-hidden="true" /> {activeTipo.label}
+            </div>
+            <button
+              type="button"
+              onClick={() => createNew(activeTipo.id)}
+              className="bg-white text-primary px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1 hover:bg-gray-100"
+            >
+              <Plus size={16} /> Nuovo
+            </button>
+          </div>
+          <div className="divide-y">
+            {loading ? (
+              <div className="p-6 text-center text-gray-400 text-sm">Caricamento...</div>
+            ) : sectionItems.length === 0 ? (
+              <div className="p-6 text-center text-gray-400 text-sm">Nessuna segnalazione</div>
+            ) : (
+              sectionItems.map(item => (
                 <button
                   type="button"
-                  onClick={() => createNew(tipo.id)}
-                  className="bg-white text-primary px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1 hover:bg-gray-100"
+                  key={item._id}
+                  onClick={() => setDetail(item)}
+                  className="w-full text-left px-5 py-3 flex items-center gap-4 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
-                  <Plus size={16} /> Nuovo
+                  <span className="font-mono text-sm font-bold text-primary w-20 shrink-0">{item.codice}</span>
+                  <span className="flex-1 min-w-0 text-sm text-gray-700 truncate">
+                    {item.descrizione || 'Senza descrizione'}
+                  </span>
+                  {item.reparto && <span className="text-xs text-gray-500 hidden md:block">{item.reparto}</span>}
+                  <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[item.stato] || 'bg-gray-100 text-gray-700'}`}>
+                    {item.stato}
+                  </span>
                 </button>
-              </div>
-              <div className="divide-y">
-                {loading ? (
-                  <div className="p-6 text-center text-gray-400 text-sm">Caricamento...</div>
-                ) : list.length === 0 ? (
-                  <div className="p-6 text-center text-gray-400 text-sm">Nessuna segnalazione</div>
-                ) : (
-                  list.map(item => (
-                    <button
-                      type="button"
-                      key={item._id}
-                      onClick={() => setDetail(item)}
-                      className="w-full text-left px-5 py-3 flex items-center gap-4 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                    >
-                      <span className="font-mono text-sm font-bold text-primary w-20 shrink-0">{item.codice}</span>
-                      <span className="flex-1 min-w-0 text-sm text-gray-700 truncate">
-                        {item.descrizione || 'Senza descrizione'}
-                      </span>
-                      {item.reparto && <span className="text-xs text-gray-500 hidden md:block">{item.reparto}</span>}
-                      <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[item.stato] || 'bg-gray-100 text-gray-700'}`}>
-                        {item.stato}
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {riepilogoOpen && (
         <RiepilogoModal
