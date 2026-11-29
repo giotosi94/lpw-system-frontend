@@ -160,6 +160,21 @@ export default function SegnalazioniPage() {
 
   const sezione = searchParams.get('sezione')
   const activeTipo = TIPI.find(tipo => tipo.id.toLowerCase() === sezione)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filterQuery, setFilterQuery] = useState('')
+  const [filterStato, setFilterStato] = useState('')
+  const [filterReparto, setFilterReparto] = useState('')
+
+  const clearFilters = () => {
+    setFilterQuery('')
+    setFilterStato('')
+    setFilterReparto('')
+  }
+
+  useEffect(() => {
+    setFiltersOpen(false)
+    clearFilters()
+  }, [sezione])
 
   const openSection = tipo => {
     const params = new URLSearchParams(searchParams)
@@ -184,6 +199,17 @@ export default function SegnalazioniPage() {
 
   const SectionIcon = activeTipo?.Icon
   const sectionItems = activeTipo ? byTipo[activeTipo.id] : []
+  const query = filterQuery.trim().toLocaleLowerCase('it')
+  const activeFilterCount = [query, filterStato, filterReparto].filter(Boolean).length
+  const sectionReparti = [...new Set(sectionItems.map(item => item.reparto).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'it'))
+  const filteredItems = activeFilterCount === 0 ? sectionItems : sectionItems.filter(item => (
+    (!query || String(item.codice ?? '').toLocaleLowerCase('it').includes(query) ||
+      String(item.descrizione ?? '').toLocaleLowerCase('it').includes(query)) &&
+    (!filterStato || item.stato === filterStato) &&
+    (!filterReparto || item.reparto === filterReparto)
+  ))
+  const filterFieldClass = 'mt-1 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary'
 
   return (
     <div>
@@ -245,21 +271,68 @@ export default function SegnalazioniPage() {
             <div className="flex items-center gap-2 font-bold tracking-wide">
               <SectionIcon size={18} aria-hidden="true" /> {activeTipo.label}
             </div>
-            <button
-              type="button"
-              onClick={() => createNew(activeTipo.id)}
-              className="bg-white text-primary px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1 hover:bg-gray-100"
-            >
-              <Plus size={16} /> Nuovo
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="segnalazioni-filtri"
+                onClick={() => setFiltersOpen(open => !open)}
+                className="rounded-lg border border-white px-3 py-1.5 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Filtri{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => createNew(activeTipo.id)}
+                className="bg-white text-primary px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1 hover:bg-gray-100"
+              >
+                <Plus size={16} /> Nuovo
+              </button>
+            </div>
           </div>
+          <div id="segnalazioni-filtri" hidden={!filtersOpen}>
+            <div className="grid grid-cols-1 items-end gap-3 border-b bg-gray-50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <label className="block min-w-0 text-sm font-medium text-gray-700">
+                Cerca
+                <input
+                  type="search"
+                  value={filterQuery}
+                  onChange={event => setFilterQuery(event.target.value)}
+                  placeholder="Codice o descrizione"
+                  className={filterFieldClass}
+                />
+              </label>
+              <label className="block min-w-0 text-sm font-medium text-gray-700">
+                Stato
+                <select value={filterStato} onChange={event => setFilterStato(event.target.value)} className={filterFieldClass}>
+                  <option value="">Tutti gli stati</option>
+                  {Object.keys(STATO_BADGE).map(stato => <option key={stato} value={stato}>{stato}</option>)}
+                </select>
+              </label>
+              <label className="block min-w-0 text-sm font-medium text-gray-700">
+                Reparto
+                <select value={filterReparto} onChange={event => setFilterReparto(event.target.value)} className={filterFieldClass}>
+                  <option value="">Tutti i reparti</option>
+                  {sectionReparti.map(reparto => <option key={reparto} value={reparto}>{reparto}</option>)}
+                </select>
+              </label>
+              <button type="button" onClick={clearFilters} disabled={!filterQuery && !filterStato && !filterReparto} className="justify-self-start rounded-lg px-3 py-2 text-sm font-medium text-primary hover:underline disabled:opacity-50">
+                Azzera
+              </button>
+            </div>
+          </div>
+          {!loading && activeFilterCount > 0 && (
+            <p role="status" className="border-b px-5 py-2 text-xs text-gray-600">
+              {filteredItems.length} di {sectionItems.length} segnalazioni
+            </p>
+          )}
           <div className="divide-y">
             {loading ? (
               <div className="p-6 text-center text-gray-400 text-sm">Caricamento...</div>
-            ) : sectionItems.length === 0 ? (
-              <div className="p-6 text-center text-gray-400 text-sm">Nessuna segnalazione</div>
+            ) : filteredItems.length === 0 ? (
+              <div className="p-6 text-center text-gray-400 text-sm">{activeFilterCount ? 'Nessuna segnalazione corrisponde ai filtri' : 'Nessuna segnalazione'}</div>
             ) : (
-              sectionItems.map(item => (
+              filteredItems.map(item => (
                 <button
                   type="button"
                   key={item._id}
