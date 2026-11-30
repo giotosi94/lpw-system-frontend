@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import GridLayout from 'react-grid-layout'
 import api from '../services/api'
@@ -66,6 +66,26 @@ export default function DashboardDetailPage() {
   const [titoloDraft, setTitoloDraft] = useState('')
   const [renamingTabId, setRenamingTabId] = useState(null)
   const [tabNameDraft, setTabNameDraft] = useState('')
+
+  const gridContainerRef = useRef(null)
+  const [gridWidth, setGridWidth] = useState(0)
+  const hasDashboard = Boolean(dashboard)
+
+  useEffect(() => {
+    if (!hasDashboard) return
+    const container = gridContainerRef.current
+    if (!container) return
+
+    const measure = () => setGridWidth(container.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [hasDashboard])
 
   useEffect(() => { loadDashboard() }, [id])
 
@@ -266,7 +286,7 @@ export default function DashboardDetailPage() {
   }))
 
   return (
-    <div>
+    <div className="w-full min-w-0">
       {/* Header */}
       <div className="bg-primary text-white rounded-xl p-4 mb-4 flex justify-between items-center">
         <div className="flex items-center gap-3">
@@ -389,56 +409,58 @@ export default function DashboardDetailPage() {
       </div>
 
       {/* Grid del tab attivo */}
-      {currentLayout.length === 0 ? (
-        <div className="bg-white rounded-xl shadow p-12 text-center">
-          <p className="text-gray-400 mb-4">Nessun widget in questo tab. Aggiungine uno per iniziare!</p>
-          <button onClick={() => { setEditMode(true); setShowAddWidget(true) }} className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-light">
-            Aggiungi primo widget
-          </button>
-        </div>
-      ) : (
-        <GridLayout
-          key={activeTabId}
-          className="layout"
-          layout={gridLayout}
-          cols={12}
-          rowHeight={50}
-          width={1200}
-          onLayoutChange={onLayoutChange}
-          isDraggable={editMode}
-          isResizable={editMode}
-          draggableCancel=".widget-action-btn"
-        >
-          {currentLayout.map(widget => (
-            <div key={widget.widget_id} className="relative">
-              {editMode && (
-                <div className="absolute top-1 right-1 z-20 flex gap-1 widget-action-btn">
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={(e) => { e.stopPropagation(); setMemoError(''); setEditingWidget(widget) }}
-                    className="widget-action-btn bg-blue-500 text-white rounded p-1 hover:bg-blue-600 cursor-pointer shadow"
-                  >
-                    <Settings size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={(e) => { e.stopPropagation(); removeWidget(widget.widget_id) }}
-                    className="widget-action-btn bg-red-500 text-white rounded p-1 hover:bg-red-600 cursor-pointer shadow"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
-              {renderWidget(widget)}
-            </div>
-          ))}
-        </GridLayout>
-      )}
+      <div ref={gridContainerRef} className="w-full min-w-0">
+        {currentLayout.length === 0 ? (
+          <div className="bg-white rounded-xl shadow p-12 text-center">
+            <p className="text-gray-400 mb-4">Nessun widget in questo tab. Aggiungine uno per iniziare!</p>
+            <button onClick={() => { setEditMode(true); setShowAddWidget(true) }} className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-light">
+              Aggiungi primo widget
+            </button>
+          </div>
+        ) : gridWidth > 0 ? (
+          <GridLayout
+            key={activeTabId}
+            className="layout"
+            layout={gridLayout}
+            cols={12}
+            rowHeight={50}
+            width={gridWidth}
+            onLayoutChange={onLayoutChange}
+            isDraggable={editMode}
+            isResizable={editMode}
+            draggableCancel=".widget-action-btn"
+          >
+            {currentLayout.map(widget => (
+              <div key={widget.widget_id} className="relative">
+                {editMode && (
+                  <div className="absolute top-1 right-1 z-20 flex gap-1 widget-action-btn">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); setMemoError(''); setEditingWidget(widget) }}
+                      className="widget-action-btn bg-blue-500 text-white rounded p-1 hover:bg-blue-600 cursor-pointer shadow"
+                    >
+                      <Settings size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); removeWidget(widget.widget_id) }}
+                      className="widget-action-btn bg-red-500 text-white rounded p-1 hover:bg-red-600 cursor-pointer shadow"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                )}
+                {renderWidget(widget)}
+              </div>
+            ))}
+          </GridLayout>
+        ) : null}
 
+      </div>
       {/* Modal Add Widget */}
       {showAddWidget && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
