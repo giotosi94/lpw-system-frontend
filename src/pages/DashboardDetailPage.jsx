@@ -557,7 +557,7 @@ export default function DashboardDetailPage() {
           />
         )
       case 'errori_manodopera':
-        return <ErroriManodoperaWidget config={widget.config} editMode={editMode} disabled={savingMemo || saving} onChange={config => updateWidgetConfig(widget.widget_id, config)} onSave={!editMode ? config => saveMemo(widget.widget_id, config) : undefined} />
+        return <ErroriManodoperaWidget config={widget.config} dashboardId={id} widgetId={widget.widget_id} editMode={editMode} disabled={savingMemo || saving} onChange={config => updateWidgetConfig(widget.widget_id, config)} onSave={!editMode ? config => saveMemo(widget.widget_id, config) : undefined} />
       case 'calendario_eventi':
         return <CalendarioEventiWidget config={widget.config} dashboardId={id} widgetId={widget.widget_id} />
       case 'gantt':
