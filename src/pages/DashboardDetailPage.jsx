@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import GridLayout from 'react-grid-layout'
 import api from '../services/api'
-import { Save, ArrowLeft, Plus, Trash2, Settings, Edit2, X, Check } from 'lucide-react'
+import { Save, ArrowLeft, Plus, Trash2, Settings, Edit2, X, Check, Copy } from 'lucide-react'
 import ActionPlanWidget from '../components/widgets/ActionPlanWidget'
 import KaizenWidget from '../components/widgets/KaizenWidget'
 import KPICard from '../components/widgets/KPICard'
@@ -34,6 +34,32 @@ const WIDGET_TYPES = [
 
 function genTabId() {
   return `tab_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+}
+
+function duplicateDashboardTab(source, tabs) {
+  const usedIds = new Set(tabs.flatMap(tab => [tab.id, ...(tab.layout || []).map(widget => widget.widget_id)]))
+  let sequence = 0
+  const stamp = Date.now()
+  const nextId = prefix => {
+    let candidate
+    do {
+      candidate = `${prefix}_${stamp}_copy_${++sequence}`
+    } while (usedIds.has(candidate))
+    usedIds.add(candidate)
+    return candidate
+  }
+  const titles = new Set(tabs.map(tab => tab.titolo.trim().toLowerCase()))
+  const base = `${source.titolo} (copia)`
+  let titolo = base
+  for (let n = 2; titles.has(titolo.toLowerCase()); n += 1) titolo = `${base} ${n}`
+  const layout = JSON.parse(JSON.stringify(source.layout || [])).map(widget => ({
+    ...widget,
+    widget_id: nextId('widget'),
+    config: widget.tipo === 'errori_manodopera'
+      ? { ...widget.config, erroriManodopera: [] }
+      : widget.config,
+  }))
+  return { id: nextId('tab'), titolo, ordine: tabs.length, layout }
 }
 
 function normalizeTabs(data) {
@@ -369,8 +395,16 @@ export default function DashboardDetailPage() {
     if (savingMemo) return
     setSaving(true)
     try {
-      const tabsToSave = tabs.map((t, i) => ({ ...t, ordine: i }))
+      const pendingTabName = tabNameDraft.trim()
+      const tabsToSave = tabs.map((t, i) => ({
+        ...t,
+        titolo: t.id === renamingTabId && pendingTabName ? pendingTabName : t.titolo,
+        ordine: i,
+      }))
       await api.put(`/dashboards/${id}`, { tabs: tabsToSave, layout: tabsToSave[0]?.layout || [] })
+      setTabs(tabsToSave)
+      setRenamingTabId(null)
+      setTabNameDraft('')
       alert('Meeting salvato!')
       setEditMode(false)
     } catch (err) {
@@ -401,6 +435,16 @@ export default function DashboardDetailPage() {
     setTabNameDraft(newTab.titolo)
   }
 
+  const duplicateActiveTab = () => {
+    if (!editMode || saving || savingMemo || !activeTab || renamingTabId) return
+    const newTab = duplicateDashboardTab(activeTab, tabs)
+    const index = tabs.findIndex(tab => tab.id === activeTab.id) + 1
+    const next = [...tabs.slice(0, index), newTab, ...tabs.slice(index)]
+    setTabs(next.map((tab, ordine) => ({ ...tab, ordine })))
+    setActiveTabId(newTab.id)
+    setRenamingTabId(newTab.id)
+    setTabNameDraft(newTab.titolo)
+  }
   const confirmRenameTab = () => {
     const nome = tabNameDraft.trim()
     if (nome) {
@@ -659,6 +703,17 @@ export default function DashboardDetailPage() {
             title="Aggiungi tab"
           >
             <Plus size={15} /> Tab
+          </button>
+        )}
+        {editMode && activeTab && (
+          <button
+            type="button"
+            onClick={duplicateActiveTab}
+            disabled={saving || savingMemo || Boolean(renamingTabId)}
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-3 py-2 text-sm text-primary hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+            title={`Duplica ${activeTab.titolo}`}
+          >
+            <Copy size={14} aria-hidden="true" /> Duplica tab
           </button>
         )}
       </div>
