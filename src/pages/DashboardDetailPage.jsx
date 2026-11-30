@@ -511,7 +511,7 @@ export default function DashboardDetailPage() {
           />
         )
       case 'calendario_eventi':
-        return <CalendarioEventiWidget config={widget.config} />
+        return <CalendarioEventiWidget config={widget.config} dashboardId={id} widgetId={widget.widget_id} />
       case 'gantt':
         return (
           <GanttWidget
