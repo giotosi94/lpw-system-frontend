@@ -20,6 +20,7 @@ const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Lug
 const GIORNI = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']
 const GRAVI = ['Alta', 'Critica']
 const POPOVER_WIDTH = 300
+const WEEKEND_STYLE = { backgroundColor: '#f3f4f6', color: '#1f2937' }
 
 function isoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -214,6 +215,8 @@ export default function CalendarioEventiWidget({ config = {} }) {
           {cells.map((iso, index) => {
             if (!iso) return <div key={`vuoto-${index}`} />
             const count = giorni[iso]?.count || 0
+            const isWeekend = index % 7 >= 5
+            const eventStyle = cellStyle(iso)
             const isSelected = iso === selected
             const isToday = iso === todayIso
             return (
@@ -223,11 +226,16 @@ export default function CalendarioEventiWidget({ config = {} }) {
                 onClick={e => openDay(iso, e)}
                 aria-pressed={isSelected}
                 aria-label={`${formatDay(iso)}: ${count} ${count === 1 ? 'segnalazione' : 'segnalazioni'}`}
-                style={cellStyle(iso)}
+                style={isWeekend ? WEEKEND_STYLE : eventStyle}
                 className={`relative flex flex-col items-center justify-center rounded-md border text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${isSelected ? 'border-primary ring-2 ring-primary' : 'border-gray-200 hover:border-gray-400'}`}
               >
                 <span className={isToday ? 'font-bold underline' : ''}>{Number(iso.slice(8))}</span>
-                {count > 0 && <span className="text-sm font-bold leading-none">{count}</span>}
+                {count > 0 && (
+                  <span
+                    className={isWeekend ? 'rounded px-1 text-sm font-bold leading-none' : 'text-sm font-bold leading-none'}
+                    style={isWeekend ? eventStyle : undefined}
+                  >{count}</span>
+                )}
               </button>
             )
           })}
