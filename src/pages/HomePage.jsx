@@ -58,7 +58,7 @@ export default function HomePage() {
   if (!user) return null
   if (loading) {
     return (
-      <div className="text-center py-12 text-gray-400">Caricamento dashboard personale...</div>
+      <div className="text-center py-12 text-base text-gray-500">Caricamento dashboard personale...</div>
     )
   }
   const myActionPlans = actionPlans.filter(ap => {
@@ -134,7 +134,6 @@ export default function HomePage() {
           <span className="home-opl-code">{opl.document_number} · v{opl.version}</span><span className="home-opl-title">{opl.document_title}</span>{getOplCategory(opl, configs.categorie_documento) && <span className="home-opl-type" title={getOplCategory(opl, configs.categorie_documento)}>{getOplCategory(opl, configs.categorie_documento)}</span>}
           {opl.scadenza && <span className="home-opl-due">{formatDate(opl.scadenza)}</span>}
 </Link>
-  const renderReportRow = item => <Link key={item._id} to={`/segnalazioni?open=${encodeURIComponent(item._id)}`} className="home-report-row block py-2 hover:bg-gray-50 rounded"><div className="flex flex-wrap justify-between gap-2 text-xs"><span className="font-mono">{item.codice || 'Bozza'}</span><span className="text-gray-500">{item.tipo} · {item.stato}</span></div><p className="text-sm break-words mt-1 line-clamp-2">{item.descrizione || 'Senza descrizione'}</p></Link>
   const renderKaizenRow = k => <Link key={k._id} to={`/kaizen/${k._id}`} className="flex items-center gap-3 min-w-0 py-2 hover:bg-gray-50 rounded" title={k.titolo}><span className="shrink-0 whitespace-nowrap text-xs font-mono text-gray-500">{k.numero}</span><span className="min-w-0 truncate text-sm font-medium">{k.titolo}</span></Link>
   const renderPillarRow = p => <Link key={p._id} to={`/pillars/${p._id}`} className="flex items-center gap-3 py-2 hover:bg-gray-50 rounded">{p.icon_image && <img src={p.icon_image} alt="" style={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }} onError={event => { event.currentTarget.style.display = 'none' }} />}<div className="min-w-0"><p className="text-sm font-semibold">{p.sigla}</p><p className="text-xs text-gray-600 break-words">{p.label}</p></div></Link>
   const selectFromModal = ap => { setListModal(null); setSelectedAP(ap) }
@@ -205,6 +204,23 @@ export default function HomePage() {
   .lpw-home .ap-home-readonly td:before{color:var(--home-secondary)}
   .lpw-home .ap-home-readonly tbody td:first-child,.lpw-home .ap-home-readonly tbody td:first-child *{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:400;color:#615c54}
   .lpw-home .ap-home-readonly thead th:first-child::after{color:#615c54}
+
+  .lpw-home{font-size:16px}
+  .lpw-home .home-heading h1{font-size:clamp(28px,3vw,34px)}
+  .lpw-home .home-panel-title{font-size:19px}
+  .lpw-home .home-panel-link,.lpw-home .home-more,.lpw-home .home-tab,.lpw-home .home-ap-group span,.lpw-home .home-opl-code,.lpw-home .home-opl-due,.lpw-home .home-opl-type{font-size:14px}
+  .lpw-home .home-opl-title,.lpw-home .home-ap-group{font-size:16px}
+  .lpw-home .home-panel-actions>.home-panel-heading>.home-origin-flags label{font-size:14px;min-height:38px}
+  .lpw-home .home-panel .text-xs,.lpw-home .ap-home-readonly .text-xs,.lpw-reading-history .text-xs{font-size:14px}
+  .lpw-home .home-panel .text-sm,.lpw-home .ap-home-readonly .text-sm,.lpw-reading-history .text-sm{font-size:16px}
+  .lpw-home .home-ap-columns .ap-home-readonly td,.lpw-home .ap-home-readonly tbody td:first-child,.lpw-home .ap-home-readonly tbody td:first-child *, .lpw-home .home-ap-columns .ap-home-readonly th,.lpw-home .ap-home-readonly thead th:first-child::after{font-size:14px}
+  .lpw-home .home-ap-columns .ap-home-readonly thead th:first-child{font-size:0}
+  .lpw-home .home-report-inline{flex-wrap:wrap;gap:10px}
+  .lpw-home .home-report-inline a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;font-size:16px;color:#43382a}
+  .lpw-home .home-tabs{flex-wrap:wrap}
+  .lpw-home .home-opl-row{flex-wrap:wrap}
+  .lpw-home .home-opl-title{flex-basis:100px}
+  .lpw-reading-history .home-opl-title{font-size:16px}
 `}</style>
     <header className="home-heading">
       <h1 className="text-2xl font-bold">Ciao {user.full_name?.split(' ')[0] || user.username}!</h1>
@@ -217,7 +233,7 @@ export default function HomePage() {
         {errors.opl ? <LoadError onRetry={loadData} /> : !shownOpl.length ? <Empty><span aria-hidden="true">—</span><span className="sr-only">Nessuna OPL da leggere.</span></Empty> : <FiveRowScroll label="OPL da leggere" rows={LIST_PREVIEW} rowSelector=".home-opl-row"><div className="divide-y">{shownOpl.map(renderOplRow)}</div></FiveRowScroll>}
       </HomeSection>
       <HomeSection section="reports" title="Segnalazioni" more={!errors.reports && <MoreLink count={ownReports.length} limit={LIST_PREVIEW} onClick={() => setListModal('reports')} />} headerContent={<div className="home-report-inline"><Link to="/segnalazioni?nuova=Sicurezza">+ Sicurezza</Link><Link to="/segnalazioni?nuova=Ambiente">+ Ambiente</Link></div>}>
-        {errors.reports ? <LoadError onRetry={loadData} /> : !reportList.length ? <Empty>Nessuna segnalazione personale.</Empty> : <FiveRowScroll label="Segnalazioni personali" rows={LIST_PREVIEW} rowSelector=".home-report-row"><div className="divide-y">{reportList.map(renderReportRow)}</div></FiveRowScroll>}
+        {errors.reports ? <LoadError onRetry={loadData} /> : !reportList.length ? <Empty>Nessuna segnalazione personale.</Empty> : <FiveRowScroll label="Segnalazioni personali" rows={LIST_PREVIEW}><ReportsTable items={reportList} sticky /></FiveRowScroll>}
       </HomeSection>
       <HomeSection section="actions" title={isOperator ? 'Piani d’azione della mia area' : 'I miei piani d’azione'} headerContent={<div className="home-origin-flags" role="group" aria-label="Filtra per origine">
           {ORIGINE_CHIPS.map(item => <label key={item.id} className={origins.includes(item.id) ? 'is-selected' : ''}><input type="checkbox" checked={origins.includes(item.id)} onChange={() => setOrigins(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])} />{item.label}</label>)}
@@ -243,7 +259,7 @@ export default function HomePage() {
     </div>
     {showReadingHistory && <ReadingHistoryModal readings={oplHistory} error={errors.history} onRetry={loadData} onClose={() => setShowReadingHistory(false)} />}
     {listModal === 'opl' && <HomeListModal title="OPL da leggere" items={shownOpl} getText={opl => [opl.document_number, opl.document_title]} renderItem={renderOplRow} emptyText="Nessuna OPL da leggere." onClose={() => setListModal(null)} />}
-    {listModal === 'reports' && <HomeListModal title="Segnalazioni" items={ownReports} getText={item => [item.codice, item.tipo, item.stato, item.descrizione]} renderItem={renderReportRow} emptyText="Nessuna segnalazione personale." onClose={() => setListModal(null)} />}
+    {listModal === 'reports' && <HomeListModal title="Segnalazioni" items={ownReports} getText={item => [item.codice, item.tipo, item.stato, item.descrizione]} renderList={items => <ReportsTable items={items} />} emptyText="Nessuna segnalazione personale." onClose={() => setListModal(null)} />}
     {listModal === 'kaizen' && <HomeListModal title={isOperator ? 'Kaizen della mia linea' : 'I miei Kaizen'} items={myKaizens} getText={k => [k.numero, k.titolo]} renderItem={renderKaizenRow} emptyText="Nessun Kaizen attivo." onClose={() => setListModal(null)} />}
     {listModal === 'pillars' && <HomeListModal title="I miei pilastri" items={myPillars} getText={p => [p.sigla, p.label]} renderItem={renderPillarRow} emptyText="Nessun pilastro assegnato." onClose={() => setListModal(null)} />}
     {listModal === 'overdue' && <ActionPlanListModal title="Scaduti" plans={overduePlans} statiConfig={statiConfig} onSelect={selectFromModal} onClose={() => setListModal(null)} />}
@@ -253,6 +269,35 @@ export default function HomePage() {
     {selectedAP && <ActionPlanDetailPanel plan={selectedAP} onClose={() => setSelectedAP(null)} onUpdated={loadData} onEdit={plan => { setEditingAP(plan || selectedAP); setSelectedAP(null) }} />}
   </div>
 }
+function ReportsTable({ items, sticky = false }) {
+  return (
+    <table className="min-w-[420px] w-full table-fixed border-collapse border border-[#ebe7e0] text-left text-sm" aria-label="Segnalazioni personali">
+      <thead>
+        <tr className="border-b border-[#ebe7e0] text-[#57524b]">
+          <th scope="col" className={`w-[18%] bg-white px-2 py-2.5 font-semibold ${sticky ? 'sticky top-0 z-10' : ''}`}>Codice</th>
+          <th scope="col" className={`bg-white px-2 py-2.5 font-semibold ${sticky ? 'sticky top-0 z-10' : ''}`}>Descrizione</th>
+          <th scope="col" className={`w-[20%] bg-white px-2 py-2.5 font-semibold ${sticky ? 'sticky top-0 z-10' : ''}`}>Tipo</th>
+          <th scope="col" className={`w-[22%] bg-white px-2 py-2.5 font-semibold ${sticky ? 'sticky top-0 z-10' : ''}`}>Stato</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-[#ebe7e0]">
+        {items.map(item => (
+          <tr key={item._id} className="relative hover:bg-[#faf8f5] focus-within:bg-[#faf8f5]">
+            <td className="break-words px-2 py-2.5 font-mono text-[#615c54]">{item.codice || 'Bozza'}</td>
+            <td className="break-words px-2 py-2.5 font-medium">
+              <Link to={`/segnalazioni?open=${encodeURIComponent(item._id)}`} className="after:absolute after:inset-0 focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#947748]" aria-label={`Apri segnalazione ${item.codice || 'Bozza'}: ${item.descrizione || 'Senza descrizione'}`}>
+                <span className="line-clamp-2">{item.descrizione || 'Senza descrizione'}</span>
+              </Link>
+            </td>
+            <td className="break-words px-2 py-2.5 text-[#57524b]">{item.tipo || '–'}</td>
+            <td className="break-words px-2 py-2.5"><span className="inline-block rounded bg-[#f4f2ee] px-1.5 py-0.5 text-[#4a453e]">{item.stato || '–'}</span></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function HomeSection({ section, title, children, actions, headerContent, more }) {
   return <section className={`home-panel home-panel-${section || 'other'}`}><div className="home-panel-heading"><h2 className="home-panel-title">{title}</h2>{headerContent}{more}{actions && <div className="flex items-center gap-4">{actions}</div>}</div>{children}</section>
 }
@@ -365,12 +410,12 @@ function ReadingHistoryModal({ readings, error, onRetry, onClose }) {
   </ListModal>
 }
 
-function HomeListModal({ title, items, getText, renderItem, emptyText, onClose }) {
+function HomeListModal({ title, items, getText, renderItem, renderList, emptyText, onClose }) {
   const [query, setQuery] = useState('')
   const text = query.trim().toLowerCase()
   const visible = items.filter(item => !text || getText(item).filter(Boolean).join(' ').toLowerCase().includes(text))
   return <ListModal title={title} searchLabel="Cerca" query={query} onQuery={setQuery} onClose={onClose}>
-    <div className="lpw-home">{!visible.length ? <Empty>{text ? 'Nessun risultato.' : emptyText}</Empty> : <div className="divide-y">{visible.map(renderItem)}</div>}</div>
+    <div className="lpw-home">{!visible.length ? <Empty>{text ? 'Nessun risultato.' : emptyText}</Empty> : renderList ? renderList(visible) : <div className="divide-y">{visible.map(renderItem)}</div>}</div>
   </ListModal>
 }
 
