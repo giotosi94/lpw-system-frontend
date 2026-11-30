@@ -221,6 +221,17 @@ export default function HomePage() {
   .lpw-home .home-opl-row{flex-wrap:wrap}
   .lpw-home .home-opl-title{flex-basis:100px}
   .lpw-reading-history .home-opl-title{font-size:16px}
+
+  .lpw-home .home-ap-columns .home-ap-scroll .ap-home-readonly thead th,
+  .lpw-home .home-ap-scroll .home-reports-table thead th{
+    background:#f6f4f0;color:#57524b;font-family:inherit;font-size:15px;font-weight:600;line-height:20px;
+    text-align:left;text-transform:none;letter-spacing:normal;padding:11px 8px;vertical-align:middle;
+    border-bottom:1px solid #ebe7e0
+  }
+  .lpw-home .home-ap-columns .home-ap-scroll .ap-home-readonly thead th:first-child{font-size:0}
+  .lpw-home .home-ap-columns .home-ap-scroll .ap-home-readonly thead th:first-child::after{
+    content:'#';color:inherit;font-family:inherit;font-size:15px;font-weight:600;line-height:20px
+  }
 `}</style>
     <header className="home-heading">
       <h1 className="text-2xl font-bold">Ciao {user.full_name?.split(' ')[0] || user.username}!</h1>
@@ -271,7 +282,7 @@ export default function HomePage() {
 }
 function ReportsTable({ items, sticky = false }) {
   return (
-    <table className="min-w-[420px] w-full table-fixed border-collapse border border-[#ebe7e0] text-left text-sm" aria-label="Segnalazioni personali">
+    <table className="home-reports-table min-w-[420px] w-full table-fixed border-collapse border border-[#ebe7e0] text-left text-sm" aria-label="Segnalazioni personali">
       <thead>
         <tr className="border-b border-[#ebe7e0] text-[#57524b]">
           <th scope="col" className={`w-[18%] bg-white px-2 py-2.5 font-semibold ${sticky ? 'sticky top-0 z-10' : ''}`}>Codice</th>
