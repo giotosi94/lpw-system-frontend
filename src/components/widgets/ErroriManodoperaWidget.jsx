@@ -23,7 +23,31 @@ function elencoLinee(reparti) {
   })
 }
 
-export default function ErroriManodoperaWidget({ config = {}, editMode = false, onChange, onSave, disabled = false }) {
+function readReparto(key) {
+  try {
+    return key ? window.localStorage.getItem(key) || '' : ''
+  } catch {
+    return ''
+  }
+}
+
+function writeReparto(key, value) {
+  try {
+    if (key) window.localStorage.setItem(key, value)
+  } catch {
+    return
+  }
+}
+
+function nomeReparto(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function filterRows(righe, reparto) {
+  return reparto ? righe.filter(riga => nomeReparto(riga.reparto) === reparto) : righe
+}
+
+export default function ErroriManodoperaWidget({ config = {}, editMode = false, onChange, onSave, disabled = false, dashboardId, widgetId }) {
   const dialogRef = useRef(null)
   const addRef = useRef(null)
   const inFlight = useRef(false)
@@ -31,31 +55,36 @@ export default function ErroriManodoperaWidget({ config = {}, editMode = false, 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [form, setForm] = useState(VUOTO)
-  const [catalogo, setCatalogo] = useState({ stato: 'loading', linee: [] })
+  const [catalogo, setCatalogo] = useState({ stato: 'loading', linee: [], reparti: [] })
   const [retry, setRetry] = useState(0)
   const righe = Array.isArray(config.erroriManodopera) ? config.erroriManodopera : []
+  const filtroKey = dashboardId && widgetId ? `lpw:errori-manodopera:reparto:${JSON.stringify([dashboardId, widgetId])}` : null
+  const [reparto, setReparto] = useState(() => readReparto(filtroKey))
+  const reparti = [...new Set([reparto, ...catalogo.reparti, ...righe.map(riga => nomeReparto(riga.reparto))].filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'it'))
+  const righeVisibili = filterRows(righe, reparto)
   const selectedLine = catalogo.linee.find(linea => linea.id === form.lineaId)
   const canWrite = typeof (editMode ? onChange : onSave) === 'function'
   const canSubmit = canWrite && !disabled && !pending && catalogo.stato === 'ready' && Boolean(selectedLine && form.problema.trim() && CAUSE.includes(form.causa))
 
+  useEffect(() => { setReparto(readReparto(filtroKey)) }, [filtroKey])
+
   useEffect(() => {
-    if (!open) return
     let active = true
-    setCatalogo({ stato: 'loading', linee: [] })
+    setCatalogo(previous => ({ ...previous, stato: 'loading' }))
     api.get('/reparti/').then(({ data }) => {
       if (!Array.isArray(data)) throw new Error('Anagrafica non valida')
-      if (active) setCatalogo({ stato: 'ready', linee: elencoLinee(data) })
+      if (active) setCatalogo({ stato: 'ready', linee: elencoLinee(data), reparti: data.map(item => nomeReparto(item?.nome)).filter(Boolean) })
     }).catch(() => {
-      if (active) setCatalogo({ stato: 'error', linee: [] })
+      if (active) setCatalogo(previous => ({ ...previous, stato: 'error' }))
     })
     return () => { active = false }
-  }, [open, retry])
+  }, [retry])
 
   const openForm = () => {
     if (disabled || !canWrite || !dialogRef.current || dialogRef.current.open) return
     setForm(VUOTO)
     setError('')
-    setCatalogo({ stato: 'loading', linee: [] })
     dialogRef.current.showModal()
     setOpen(true)
   }
@@ -90,16 +119,31 @@ export default function ErroriManodoperaWidget({ config = {}, editMode = false, 
     <section className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-2.5 shadow-sm">
       <header className={`flex shrink-0 items-center justify-between gap-2 border-b pb-1.5 ${editMode ? 'pr-14' : ''}`}>
         <h3 className="min-w-0 truncate text-sm font-semibold">{config.titolo || 'Errori manodopera'}</h3>
-        {canWrite && <button ref={addRef} type="button" title="Aggiungi riga" aria-label="Aggiungi riga" aria-haspopup="dialog" disabled={disabled || pending} onClick={openForm} className="errori-manodopera-controls inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-white hover:bg-primary-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"><Plus size={17} aria-hidden="true" /></button>}
+        <div className="errori-manodopera-controls flex min-w-0 items-center gap-1.5">
+          <select
+            aria-label="Filtra per reparto"
+            value={reparto}
+            onChange={event => {
+              const value = event.target.value
+              setReparto(value)
+              writeReparto(filtroKey, value)
+            }}
+            className="min-w-0 max-w-[10rem] rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <option value="">Tutti i reparti</option>
+            {reparti.map(nome => <option key={nome} value={nome}>{nome}</option>)}
+          </select>
+          {canWrite && <button ref={addRef} type="button" title="Aggiungi riga" aria-label="Aggiungi riga" aria-haspopup="dialog" disabled={disabled || pending} onClick={openForm} className="errori-manodopera-controls inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-white hover:bg-primary-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"><Plus size={17} aria-hidden="true" /></button>}
+        </div>
       </header>
-      <div className="errori-manodopera-controls min-h-0 flex-1 overflow-auto" tabIndex={righe.length ? 0 : undefined} aria-label="Righe errori manodopera" role="region">
-        {righe.length === 0 ? <p className="py-2 text-xs text-gray-500">Nessun problema registrato</p> : (
+      <div className="errori-manodopera-controls min-h-0 flex-1 overflow-auto" tabIndex={righeVisibili.length ? 0 : undefined} aria-label="Righe errori manodopera" role="region">
+        {righeVisibili.length === 0 ? <p className="py-2 text-xs text-gray-500">{reparto ? 'Nessun problema registrato per questo reparto' : 'Nessun problema registrato'}</p> : (
           <table className="w-full text-left text-xs">
             <thead className="text-gray-500">
               <tr><th scope="col" className="px-2 py-1 font-medium">Linea</th><th scope="col" className="px-2 py-1 font-medium">Problema</th><th scope="col" className="px-2 py-1 font-medium">Causa</th>{editMode && <th scope="col"><span className="sr-only">Azioni</span></th>}</tr>
             </thead>
             <tbody className="divide-y divide-gray-100 border-t border-gray-100">
-              {righe.map(riga => (
+              {righeVisibili.map(riga => (
                 <tr key={riga.id} className="whitespace-nowrap">
                   <td className="px-2 py-1.5 font-semibold text-gray-800">{riga.linea}{riga.reparto && <span className="font-normal text-gray-500"> · {riga.reparto}</span>}</td>
                   <td className="px-2 py-1.5 text-gray-800">{riga.problema}</td>
