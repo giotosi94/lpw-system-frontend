@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import api from '../../services/api'
@@ -24,6 +24,14 @@ const WEEKEND_STYLE = { backgroundColor: '#f3f4f6', color: '#1f2937' }
 
 function isoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function isoWeek(year, month, day) {
+  const thursday = new Date(Date.UTC(year, month - 1, day))
+  const weekday = (thursday.getUTCDay() + 6) % 7
+  thursday.setUTCDate(thursday.getUTCDate() + 3 - weekday)
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
+  return Math.floor((thursday.getTime() - yearStart) / 604800000) + 1
 }
 
 function validColor(value, fallback) {
@@ -123,6 +131,10 @@ export default function CalendarioEventiWidget({ config = {} }) {
   for (let i = 0; i < offset; i++) cells.push(null)
   for (let d = 1; d <= daysInMonth; d++) cells.push(isoDate(new Date(anno, mese - 1, d)))
   while (cells.length % 7) cells.push(null)
+  const weeks = Array.from({ length: cells.length / 7 }, (_, row) => ({
+    number: isoWeek(anno, mese, 1 - offset + row * 7),
+    days: cells.slice(row * 7, row * 7 + 7),
+  }))
 
   const changeMonth = step => {
     setPopover(null)
@@ -208,40 +220,51 @@ export default function CalendarioEventiWidget({ config = {} }) {
       </div>
 
       <div className="calendario-eventi-controls flex min-h-0 flex-1 flex-col" onMouseDown={e => e.stopPropagation()}>
-        <div className="grid shrink-0 grid-cols-7 gap-1 pb-1">
+        <div className="grid shrink-0 grid-cols-[1.65rem_repeat(7,minmax(0,1fr))] gap-1 pb-1">
+          <span aria-hidden="true" />
           {GIORNI.map(g => <div key={g} className="text-center text-[11px] font-medium uppercase text-gray-500">{g}</div>)}
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-7 gap-1" style={{ gridAutoRows: 'minmax(2rem, 1fr)' }}>
-          {cells.map((iso, index) => {
-            if (!iso) return <div key={`vuoto-${index}`} />
-            const count = giorni[iso]?.count || 0
-            const isWeekend = index % 7 >= 5
-            const eventStyle = cellStyle(iso)
-            const isSelected = iso === selected
-            const isToday = iso === todayIso
-            return (
-              <button
-                key={iso}
-                type="button"
-                onClick={e => openDay(iso, e)}
-                aria-pressed={isSelected}
-                aria-current={isToday ? 'date' : undefined}
-                aria-label={`${formatDay(iso)}: ${count} ${count === 1 ? 'segnalazione' : 'segnalazioni'}`}
-                style={isWeekend ? WEEKEND_STYLE : eventStyle}
-                className={`relative flex min-w-0 flex-col items-start justify-between rounded-md border p-0.5 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${isSelected ? 'border-primary ring-1 ring-inset ring-primary' : 'border-gray-200 hover:border-gray-400'}`}
+        <div className="grid min-h-0 flex-1 grid-cols-[1.65rem_repeat(7,minmax(0,1fr))] gap-1" style={{ gridAutoRows: 'minmax(2rem, 1fr)' }}>
+          {weeks.map(({ number, days }) => (
+            <Fragment key={number}>
+              <span
+                aria-label={`Settimana ${number}`}
+                className="self-center text-center text-[10px] font-medium leading-none tabular-nums text-gray-500"
               >
-                <span className={`self-end rounded px-1 text-[11px] leading-3 tabular-nums ${isToday ? 'bg-primary font-bold text-white' : 'font-medium'}`}>
-                  {Number(iso.slice(8))}
-                </span>
-                {count > 0 && (
-                  <span
-                    className="max-w-full truncate rounded-full bg-white px-1.5 text-[11px] font-bold leading-3 tabular-nums text-gray-800"
-                    style={isWeekend ? eventStyle : undefined}
-                  >{count}</span>
-                )}
-              </button>
-            )
-          })}
+                W{String(number).padStart(2, '0')}
+              </span>
+              {days.map((iso, index) => {
+                if (!iso) return <div key={`vuoto-${index}`} />
+                const count = giorni[iso]?.count || 0
+                const isWeekend = index >= 5
+                const eventStyle = cellStyle(iso)
+                const isSelected = iso === selected
+                const isToday = iso === todayIso
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={e => openDay(iso, e)}
+                    aria-pressed={isSelected}
+                    aria-current={isToday ? 'date' : undefined}
+                    aria-label={`${formatDay(iso)}: ${count} ${count === 1 ? 'segnalazione' : 'segnalazioni'}`}
+                    style={isWeekend ? WEEKEND_STYLE : eventStyle}
+                    className={`relative grid min-w-0 place-items-center rounded-md border px-0.5 pt-2.5 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${isSelected ? 'border-primary ring-1 ring-inset ring-primary' : 'border-gray-200 hover:border-gray-400'}`}
+                  >
+                    <span className={`absolute right-0.5 top-0.5 rounded px-0.5 text-[11px] leading-3 tabular-nums ${isToday ? 'bg-primary font-bold text-white' : 'font-medium'}`}>
+                      {Number(iso.slice(8))}
+                    </span>
+                    {count > 0 && (
+                      <span
+                        className="max-w-full truncate rounded-full bg-white px-1 text-base font-bold leading-none tabular-nums text-gray-800"
+                        style={isWeekend ? eventStyle : undefined}
+                      >{count}</span>
+                    )}
+                  </button>
+                )
+              })}
+            </Fragment>
+          ))}
         </div>
       </div>
 
