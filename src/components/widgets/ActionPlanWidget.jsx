@@ -109,11 +109,11 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
         </div>
         <button
           onClick={() => { setEditingAP(null); setShowForm(true) }}
-          className="text-primary hover:bg-blue-50 p-1 rounded widget-action-btn"
-          title="Aggiungi action plan"
+          className="widget-action-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          title="Aggiungi action plan" aria-label="Aggiungi action plan"
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <Plus size={16} />
+          <Plus size={24} strokeWidth={3} aria-hidden="true" />
         </button>
       </div>
 
