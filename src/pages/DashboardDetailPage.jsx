@@ -56,6 +56,22 @@ function timerSeconds(value) {
   return Number.isInteger(n) && n >= 1 && n <= 86400 ? n : 300
 }
 
+function timerMinutes(value) {
+  return Number((timerSeconds(value) / 60).toFixed(4))
+}
+
+function timerSecondsFromMinutes(value, previous) {
+  const minutes = Number(value)
+  const seconds = Math.round(minutes * 60)
+  return Number.isFinite(minutes) && seconds >= 1 && seconds <= 86400 ? seconds : timerSeconds(previous)
+}
+
+function timerAgendaItems(value) {
+  return typeof value === 'string'
+    ? value.split(/\r?\n/).map(line => line.trim().replace(/^(?:\u2022\s*|[-*]\s+)/, '').trim()).filter(Boolean)
+    : []
+}
+
 function timerRemaining(deadline, now) {
   return Math.max(0, deadline - now)
 }
@@ -102,6 +118,7 @@ function ZoomableBI({ config, editMode }) {
 
 function MeetingTimer({ config }) {
   const duration = timerSeconds(config.timerSeconds) * 1000
+  const agendaItems = timerAgendaItems(config.timerAgenda)
   const [remaining, setRemaining] = useState(duration)
   const [deadline, setDeadline] = useState(null)
   const expired = remaining === 0
@@ -142,8 +159,10 @@ function MeetingTimer({ config }) {
   return (
     <section className="flex h-full flex-col overflow-auto rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
       <h3 className="shrink-0 truncate border-b pb-2 pr-16 text-sm font-semibold">{config.titolo || 'Timer'}</h3>
-      {typeof config.timerAgenda === 'string' && config.timerAgenda.trim() && (
-        <p className="shrink-0 whitespace-pre-wrap break-words pt-2 text-center text-sm font-medium text-gray-700">{config.timerAgenda.trim()}</p>
+      {agendaItems.length > 0 && (
+        <ul className="mx-auto w-fit max-w-full shrink-0 list-disc space-y-0.5 break-words pb-1 pl-5 pt-2 text-left text-sm font-medium text-gray-700">
+          {agendaItems.map((item, index) => <li key={index}>{item}</li>)}
+        </ul>
       )}
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
         <p role="timer" aria-label="Tempo rimanente" className={`text-3xl font-bold tabular-nums ${expired ? 'text-red-700' : 'text-primary'}`}>{timerText(remaining)}</p>
@@ -677,22 +696,23 @@ export default function DashboardDetailPage() {
               {editingWidget.tipo === 'timer' && (
                 <div className="space-y-3">
                   <label className="block text-sm font-medium">
-                    Durata in secondi
-                    <input type="number" min="1" max="86400" step="1" defaultValue={timerSeconds(editingWidget.config.timerSeconds)}
+                    Durata in minuti
+                    <input type="number" min="0.0167" max="1440" step="any" inputMode="decimal" defaultValue={timerMinutes(editingWidget.config.timerSeconds)}
                       onBlur={event => {
-                        const value = timerSeconds(event.target.value)
-                        event.target.value = value
-                        updateWidgetConfig(editingWidget.widget_id, { timerSeconds: value })
+                        const timerSecondsValue = timerSecondsFromMinutes(event.target.value, editingWidget.config.timerSeconds)
+                        event.target.value = timerMinutes(timerSecondsValue)
+                        updateWidgetConfig(editingWidget.widget_id, { timerSeconds: timerSecondsValue })
+                        setEditingWidget(previous => previous?.widget_id === editingWidget.widget_id
+                          ? { ...previous, config: { ...previous.config, timerSeconds: timerSecondsValue } }
+                          : previous)
                       }} className="mt-1 w-full rounded-lg border px-3 py-2" />
-                    <span className="block text-xs font-normal text-gray-500">300 secondi = 5 minuti</span>
                   </label>
                   <label className="block text-sm font-medium">
-                    Scaletta sopra il timer
+                    Scaletta:
                     <textarea
                       rows={3}
                       maxLength={500}
                       value={editingWidget.config.timerAgenda || ''}
-                      placeholder={'Tempo tot 25 min\nSicurezza 7 min · Qualità 5 min · Performance 7 min · Piani azione 6 min'}
                       onChange={event => {
                         const timerAgenda = event.target.value
                         updateWidgetConfig(editingWidget.widget_id, { timerAgenda })
@@ -703,7 +723,7 @@ export default function DashboardDetailPage() {
                   </label>
                   <label className="block text-sm font-medium">
                     Messaggio a fine tempo
-                    <input maxLength={120} placeholder="Tempo scaduto" defaultValue={editingWidget.config.timerMessage || ''}
+                    <input maxLength={120} defaultValue={editingWidget.config.timerMessage || ''}
                       onChange={event => updateWidgetConfig(editingWidget.widget_id, { timerMessage: event.target.value })}
                       className="mt-1 w-full rounded-lg border px-3 py-2" />
                   </label>
