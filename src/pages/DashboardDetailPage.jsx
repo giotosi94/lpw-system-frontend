@@ -13,6 +13,7 @@ import ExcelLink from '../components/widgets/ExcelLink'
 import PresenzeWidget from '../components/widgets/PresenzeWidget'
 import GanttWidget from '../components/widgets/GanttWidget'
 import CalendarioEventiWidget, { FONTI_CALENDARIO, CALENDARIO_DEFAULTS } from '../components/widgets/CalendarioEventiWidget'
+import ErroriManodoperaWidget from '../components/widgets/ErroriManodoperaWidget'
 import TableEditor from '../components/TableEditor'
 import 'react-grid-layout/css/styles.css'
 
@@ -20,6 +21,7 @@ const WIDGET_TYPES = [
   { id: 'action_plan', label: 'Action Plan', icon: 'AP', defaultSize: { w: 6, h: 6 } },
   { id: 'kaizen', label: 'Kaizen collegati', icon: 'KZ', defaultSize: { w: 6, h: 6 } },
   { id: 'presenze', label: 'Presenze', icon: 'PR', defaultSize: { w: 8, h: 6 } },
+  { id: 'errori_manodopera', label: 'Errori manodopera', icon: 'EM', defaultSize: { w: 4, h: 4 } },
   { id: 'calendario_eventi', label: 'Calendario eventi', icon: 'CAL', defaultSize: { w: 4, h: 8 } },
   { id: 'kpi_card', label: 'KPI Card', icon: 'KPI', defaultSize: { w: 3, h: 3 } },
   { id: 'text_block', label: 'Blocco Testo', icon: 'TXT', defaultSize: { w: 4, h: 4 } },
@@ -510,6 +512,8 @@ export default function DashboardDetailPage() {
             onChange={(newConfig) => updateWidgetConfig(widget.widget_id, newConfig)}
           />
         )
+      case 'errori_manodopera':
+        return <ErroriManodoperaWidget config={widget.config} editMode={editMode} onChange={config => updateWidgetConfig(widget.widget_id, config)} />
       case 'calendario_eventi':
         return <CalendarioEventiWidget config={widget.config} dashboardId={id} widgetId={widget.widget_id} />
       case 'gantt':
@@ -679,7 +683,7 @@ export default function DashboardDetailPage() {
             onLayoutChange={onLayoutChange}
             isDraggable={editMode}
             isResizable={editMode}
-            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls, .meeting-excel-controls, .calendario-eventi-controls"
+            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls, .meeting-excel-controls, .calendario-eventi-controls, .errori-manodopera-controls"
           >
             {currentLayout.map(widget => (
               <div key={widget.widget_id} className="relative">
