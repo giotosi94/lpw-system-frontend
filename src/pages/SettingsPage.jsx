@@ -340,6 +340,7 @@ function RepartiTreePlaceholder() {
   const [showRepartoForm, setShowRepartoForm] = useState(false)
   const [editingReparto, setEditingReparto] = useState(null)
   const [search, setSearch] = useState('')
+  const [showInactive, setShowInactive] = useState(false)
 
   useEffect(() => { load() }, [])
 
@@ -376,19 +377,9 @@ function RepartiTreePlaceholder() {
     })
   }
 
-  async function handleDeleteReparto(reparto) {
-    if (!confirm(`Eliminare il reparto "${reparto.nome}" e tutta la struttura collegata?`)) return
-    try {
-      await api.delete(`/reparti/${reparto._id}`)
-      load()
-    } catch (err) {
-      alert('Errore: ' + (err.response?.data?.detail || err.message))
-    }
-  }
-
   async function handleToggleAttivoReparto(reparto) {
     if (reparto.attivo) {
-      if (!confirm(`Disattivare il reparto "${reparto.nome}"?\n\nNON verra eliminato: resta salvato con tutte le sue linee e macchine, ma verra mostrato in grigio come disattivato.`)) return
+      if (!confirm(`Disattivare il reparto "${reparto.nome}"?\n\nNon verrà eliminato: resta salvato con linee e macchine e potrai riattivarlo da "Mostra disattivati".`)) return
     }
     try {
       await api.put(`/reparti/${reparto._id}`, { attivo: !reparto.attivo })
@@ -396,8 +387,11 @@ function RepartiTreePlaceholder() {
     } catch (err) { alert('Errore: ' + err.message) }
   }
 
+  const inactiveCount = reparti.filter(r => r.attivo === false).length
+  const visibili = showInactive ? reparti : reparti.filter(r => r.attivo !== false)
+
   const filtered = search.trim()
-    ? reparti.filter(r =>
+    ? visibili.filter(r =>
         r.nome?.toLowerCase().includes(search.toLowerCase()) ||
         r.codice?.toLowerCase().includes(search.toLowerCase()) ||
         r.linee?.some(l =>
@@ -405,7 +399,7 @@ function RepartiTreePlaceholder() {
           getAreas(l).some(area => [area.nome, ...(area.macchine || []).flatMap(machine => [machine.nome, ...(machine.componenti || []).map(component => component.nome)])].some(value => String(value || '').toLowerCase().includes(search.toLowerCase())))
         )
       )
-    : reparti
+    : visibili
 
   const totLinee = reparti.reduce((sum, r) => sum + (r.linee?.length || 0), 0)
   const totMacchine = reparti.reduce(
@@ -426,6 +420,12 @@ function RepartiTreePlaceholder() {
           />
         </div>
         <div className="flex items-center gap-3">
+          {inactiveCount > 0 && (
+            <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer whitespace-nowrap">
+              <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} className="w-4 h-4" />
+              Mostra disattivati ({inactiveCount})
+            </label>
+          )}
           <div className="text-xs text-gray-500 flex gap-3">
             <span>{reparti.length} Reparti</span>
             <span>{totLinee} Linee</span>
@@ -468,7 +468,6 @@ function RepartiTreePlaceholder() {
               expandedLinee={expandedLinee}
               onToggleLinea={toggleLinea}
               onEdit={() => { setEditingReparto(reparto); setShowRepartoForm(true) }}
-              onDelete={() => handleDeleteReparto(reparto)}
               onToggleAttivo={() => handleToggleAttivoReparto(reparto)}
               onChange={load}
             />
@@ -492,7 +491,7 @@ function genLocalId() {
   return String(Date.now()) + Math.random().toString(16).slice(2)
 }
 
-function RepartoCard({ reparto, allReparti = [], expanded, onToggle, expandedLinee, onToggleLinea, onEdit, onDelete, onToggleAttivo, onChange }) {
+function RepartoCard({ reparto, allReparti = [], expanded, onToggle, expandedLinee, onToggleLinea, onEdit, onToggleAttivo, onChange }) {
   const [showLineaForm, setShowLineaForm] = useState(false)
   const [editingLinea, setEditingLinea] = useState(null)
   const [draggedLineaId, setDraggedLineaId] = useState(null)
@@ -589,18 +588,15 @@ function RepartoCard({ reparto, allReparti = [], expanded, onToggle, expandedLin
           )}
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
-          <button
-            onClick={onToggleAttivo}
-            className={`p-1 rounded hover:bg-white ${reparto.attivo ? 'text-green-600' : 'text-gray-400'}`}
-            title={reparto.attivo ? 'Disattiva' : 'Attiva'}
-          >
-            {reparto.attivo ? <Eye size={14} /> : <EyeOff size={14} />}
-          </button>
           <button onClick={onEdit} className="p-1 hover:bg-yellow-100 rounded text-yellow-600" title="Modifica">
             <Edit2 size={14} />
           </button>
-          <button onClick={onDelete} className="p-1 hover:bg-red-100 rounded text-red-600" title="Elimina">
-            <Trash2 size={14} />
+          <button
+            type="button"
+            onClick={onToggleAttivo}
+            className={`px-2 py-1 rounded text-xs font-medium ${reparto.attivo ? 'text-gray-600 hover:bg-white' : 'text-green-700 hover:bg-green-100'}`}
+          >
+            {reparto.attivo ? 'Disattiva' : 'Riattiva'}
           </button>
         </div>
       </div>
