@@ -21,6 +21,7 @@ const WIDGET_TYPES = [
   { id: 'presenze', label: 'Presenze', icon: 'PR', defaultSize: { w: 8, h: 6 } },
   { id: 'kpi_card', label: 'KPI Card', icon: 'KPI', defaultSize: { w: 3, h: 3 } },
   { id: 'text_block', label: 'Blocco Testo', icon: 'TXT', defaultSize: { w: 4, h: 4 } },
+  { id: 'timer', label: 'Timer', icon: 'TMR', defaultSize: { w: 4, h: 4 } },
   { id: 'bi_embed', label: 'Embed BI', icon: 'BI', defaultSize: { w: 6, h: 6 } },
   { id: 'table', label: 'Tabella', icon: 'TAB', defaultSize: { w: 6, h: 5 } },
   { id: 'excel_link', label: 'Link Excel', icon: 'XLS', defaultSize: { w: 4, h: 4 } },
@@ -48,6 +49,81 @@ function normalizeTabs(data) {
     ordine: 0,
     layout: data.layout || [],
   }]
+}
+
+function timerSeconds(value) {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= 86400 ? n : 300
+}
+
+function timerRemaining(deadline, now) {
+  return Math.max(0, deadline - now)
+}
+
+function timerText(ms) {
+  const seconds = Math.ceil(ms / 1000)
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function MeetingTimer({ config }) {
+  const duration = timerSeconds(config.timerSeconds) * 1000
+  const [remaining, setRemaining] = useState(duration)
+  const [deadline, setDeadline] = useState(null)
+  const expired = remaining === 0
+
+  useEffect(() => {
+    if (deadline === null) return
+    const tick = () => {
+      const next = timerRemaining(deadline, Date.now())
+      setRemaining(next)
+      if (!next) setDeadline(null)
+    }
+    const interval = window.setInterval(tick, 100)
+    document.addEventListener('visibilitychange', tick)
+    tick()
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [deadline])
+
+  const toggle = () => {
+    const now = Date.now()
+    if (deadline !== null) {
+      setRemaining(timerRemaining(deadline, now))
+      setDeadline(null)
+    } else {
+      const next = remaining || duration
+      setRemaining(next)
+      setDeadline(now + next)
+    }
+  }
+
+  const reset = () => {
+    setDeadline(null)
+    setRemaining(duration)
+  }
+
+  return (
+    <section className="flex h-full flex-col overflow-auto rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+      <h3 className="shrink-0 truncate border-b pb-2 pr-16 text-sm font-semibold">{config.titolo || 'Timer'}</h3>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
+        <p role="timer" aria-label="Tempo rimanente" className={`text-3xl font-bold tabular-nums ${expired ? 'text-red-700' : 'text-primary'}`}>{timerText(remaining)}</p>
+        <div className="h-1.5 w-full rounded-full bg-gray-200" aria-hidden="true">
+          <div className={`h-full rounded-full ${expired ? 'bg-red-700' : 'bg-primary'}`} style={{ width: `${expired ? 100 : Math.min(100, 100 * remaining / duration)}%` }} />
+        </div>
+        <div role="status" className="w-full">
+          {expired && <p className="break-words rounded bg-red-700 px-2 py-1 text-center text-sm font-semibold text-white">{String(config.timerMessage ?? '').trim() || 'Tempo scaduto'}</p>}
+        </div>
+      </div>
+      <div className="meeting-timer-controls flex shrink-0 flex-wrap justify-center gap-2">
+        <button type="button" onClick={toggle} className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white">
+          {deadline !== null ? 'Pausa' : expired ? 'Riavvia' : remaining < duration ? 'Riprendi' : 'Avvia'}
+        </button>
+        <button type="button" onClick={reset} className="rounded-lg border px-3 py-1.5 text-sm font-medium">Azzera</button>
+      </div>
+    </section>
+  )
 }
 
 export default function DashboardDetailPage() {
@@ -241,6 +317,8 @@ export default function DashboardDetailPage() {
         return <KPICard config={widget.config} />
       case 'text_block':
         return <TextBlock config={widget.config} disabled={savingMemo || saving} onSave={!editMode ? config => saveMemo(widget.widget_id, config) : undefined} />
+      case 'timer':
+        return <MeetingTimer key={timerSeconds(widget.config.timerSeconds)} config={widget.config} />
       case 'bi_embed':
         return <BIEmbed config={widget.config} />
       case 'table':
@@ -428,7 +506,7 @@ export default function DashboardDetailPage() {
             onLayoutChange={onLayoutChange}
             isDraggable={editMode}
             isResizable={editMode}
-            draggableCancel=".widget-action-btn"
+            draggableCancel=".widget-action-btn, .meeting-timer-controls"
           >
             {currentLayout.map(widget => (
               <div key={widget.widget_id} className="relative">
@@ -556,6 +634,26 @@ export default function DashboardDetailPage() {
                     }}
                     className="w-full border rounded-lg px-3 py-2"
                   />
+                </div>
+              )}
+              {editingWidget.tipo === 'timer' && (
+                <div className="space-y-3">
+                  <label className="block text-sm font-medium">
+                    Durata in secondi
+                    <input type="number" min="1" max="86400" step="1" defaultValue={timerSeconds(editingWidget.config.timerSeconds)}
+                      onBlur={event => {
+                        const value = timerSeconds(event.target.value)
+                        event.target.value = value
+                        updateWidgetConfig(editingWidget.widget_id, { timerSeconds: value })
+                      }} className="mt-1 w-full rounded-lg border px-3 py-2" />
+                    <span className="block text-xs font-normal text-gray-500">300 secondi = 5 minuti</span>
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Messaggio a fine tempo
+                    <input maxLength={120} placeholder="Tempo scaduto" defaultValue={editingWidget.config.timerMessage || ''}
+                      onChange={event => updateWidgetConfig(editingWidget.widget_id, { timerMessage: event.target.value })}
+                      className="mt-1 w-full rounded-lg border px-3 py-2" />
+                  </label>
                 </div>
               )}
               {editingWidget.tipo === 'bi_embed' && (
