@@ -225,14 +225,17 @@ export default function CalendarioEventiWidget({ config = {} }) {
                 type="button"
                 onClick={e => openDay(iso, e)}
                 aria-pressed={isSelected}
+                aria-current={isToday ? 'date' : undefined}
                 aria-label={`${formatDay(iso)}: ${count} ${count === 1 ? 'segnalazione' : 'segnalazioni'}`}
                 style={isWeekend ? WEEKEND_STYLE : eventStyle}
-                className={`relative flex flex-col items-center justify-center rounded-md border text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${isSelected ? 'border-primary ring-2 ring-primary' : 'border-gray-200 hover:border-gray-400'}`}
+                className={`relative flex min-w-0 flex-col items-start justify-between rounded-md border p-0.5 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${isSelected ? 'border-primary ring-1 ring-inset ring-primary' : 'border-gray-200 hover:border-gray-400'}`}
               >
-                <span className={isToday ? 'font-bold underline' : ''}>{Number(iso.slice(8))}</span>
+                <span className={`self-end rounded px-1 text-[11px] leading-3 tabular-nums ${isToday ? 'bg-primary font-bold text-white' : 'font-medium'}`}>
+                  {Number(iso.slice(8))}
+                </span>
                 {count > 0 && (
                   <span
-                    className={isWeekend ? 'rounded px-1 text-sm font-bold leading-none' : 'text-sm font-bold leading-none'}
+                    className="max-w-full truncate rounded-full bg-white px-1.5 text-[11px] font-bold leading-3 tabular-nums text-gray-800"
                     style={isWeekend ? eventStyle : undefined}
                   >{count}</span>
                 )}
@@ -254,7 +257,7 @@ export default function CalendarioEventiWidget({ config = {} }) {
           className="fixed z-[1000] flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white text-gray-800 shadow-xl"
           style={{ left: popover.left, top: popover.top, bottom: popover.bottom, width: popover.width, maxHeight: popover.maxHeight }}
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2">
             <span className="text-sm font-semibold capitalize">{formatDay(popover.iso)}</span>
             <button type="button" onClick={() => setPopover(null)} aria-label="Chiudi" className="rounded p-0.5 text-gray-500 hover:bg-gray-100">
               <X size={16} />
