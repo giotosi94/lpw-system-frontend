@@ -57,7 +57,24 @@ function gravitaClass(value) {
   return 'bg-gray-100 text-gray-600'
 }
 
-export default function CalendarioEventiWidget({ config = {} }) {
+function readReparto(key, fallback) {
+  try {
+    return key ? window.localStorage.getItem(key) ?? fallback : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function saveReparto(key, value) {
+  if (!key) return
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    return
+  }
+}
+
+export default function CalendarioEventiWidget({ config = {}, dashboardId, widgetId }) {
   const fonte = FONTI_CALENDARIO.find(f => f.id === config.fonte) || FONTI_CALENDARIO[0]
   const title = config.titolo || fonte.label
   const coloreVuoto = validColor(config.coloreVuoto, CALENDARIO_DEFAULTS.coloreVuoto)
@@ -72,14 +89,21 @@ export default function CalendarioEventiWidget({ config = {} }) {
   const [anno, setAnno] = useState(today.getFullYear())
   const [mese, setMese] = useState(today.getMonth() + 1)
   const [selected, setSelected] = useState(todayIso)
-  const [reparto, setReparto] = useState(config.filterReparto || '')
+  const defaultReparto = config.filterReparto || ''
+  const repartoKey = dashboardId && widgetId
+    ? `lpw:calendario:reparto:${JSON.stringify([dashboardId, widgetId, fonte.id])}`
+    : null
+  const [reparto, setReparto] = useState(() => readReparto(repartoKey, defaultReparto))
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [popover, setPopover] = useState(null)
   const popoverRef = useRef(null)
 
-  useEffect(() => { setReparto(config.filterReparto || '') }, [config.filterReparto])
+  useEffect(() => {
+    setPopover(null)
+    setReparto(readReparto(repartoKey, defaultReparto))
+  }, [repartoKey, defaultReparto])
 
   useEffect(() => {
     let active = true
@@ -190,11 +214,15 @@ export default function CalendarioEventiWidget({ config = {} }) {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-2 pr-14">
         <h3 className="min-w-0 truncate text-sm font-semibold">
           {title}
-          {data && <span className="ml-1.5 font-normal text-gray-500">({data.totale})</span>}
         </h3>
         <select
           value={reparto}
-          onChange={e => { setPopover(null); setReparto(e.target.value) }}
+          onChange={e => {
+            const value = e.target.value
+            setPopover(null)
+            setReparto(value)
+            saveReparto(repartoKey, value)
+          }}
           onMouseDown={e => e.stopPropagation()}
           aria-label="Filtra per reparto"
           className="calendario-eventi-controls max-w-[11rem] rounded-md border px-2 py-1 text-xs"
