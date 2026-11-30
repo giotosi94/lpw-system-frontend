@@ -24,6 +24,7 @@ const WIDGET_TYPES = [
   { id: 'timer', label: 'Timer', icon: 'TMR', defaultSize: { w: 4, h: 4 } },
   { id: 'bi_embed', label: 'Embed BI', icon: 'BI', defaultSize: { w: 6, h: 6 } },
   { id: 'table', label: 'Tabella', icon: 'TAB', defaultSize: { w: 6, h: 5 } },
+  { id: 'excel_embed', label: 'Excel incorporato', icon: 'XLS', defaultSize: { w: 8, h: 8 } },
   { id: 'excel_link', label: 'Link Excel', icon: 'XLS', defaultSize: { w: 4, h: 4 } },
   { id: 'gantt', label: 'Gantt', icon: 'GNT', defaultSize: { w: 12, h: 8 } },
 ]
@@ -155,6 +156,48 @@ function ZoomableBI({ config, editMode }) {
         </div>
       </div>
     </div>
+  )
+}
+
+function excelSharePointUrl(value) {
+  try {
+    const url = new URL(String(value ?? '').trim().replace(/&amp;/gi, '&'))
+    if (url.protocol !== 'https:' || url.hostname !== 'lindt.sharepoint.com' || url.port || url.username || url.password) return null
+    return url
+  } catch {
+    return null
+  }
+}
+
+function excelEmbedSource(value) {
+  const text = String(value ?? '').trim()
+  const tag = text.match(/^<iframe\b[^>]*>/i)?.[0]
+  const src = tag ? tag.match(/\s+src\s*=\s*(?:"([^"]*)"|'([^']*)')/i) : null
+  const url = excelSharePointUrl(tag ? (src?.[1] ?? src?.[2]) : text)
+  return url?.searchParams.get('action')?.toLowerCase() === 'embedview' ? url.href : ''
+}
+
+function EmbeddedExcel({ config, editMode }) {
+  const source = excelEmbedSource(config.excelEmbedSource)
+  const workbookUrl = excelSharePointUrl(config.excelOpenUrl)?.href
+  const [revision, setRevision] = useState(0)
+  const title = config.titolo || 'Excel incorporato'
+
+  return (
+    <section className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <header className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 ${editMode ? 'pr-16' : ''}`}>
+        <h3 className="min-w-0 break-words text-sm font-semibold">{title}</h3>
+        <div className="meeting-excel-controls flex flex-wrap items-center gap-3 text-xs font-medium text-primary">
+          {source && <button type="button" className="hover:underline" onClick={() => setRevision(value => value + 1)}>Aggiorna</button>}
+          {workbookUrl && <a className="hover:underline" href={workbookUrl} target="_blank" rel="noopener noreferrer">Apri in Excel</a>}
+        </div>
+      </header>
+      {source ? (
+        <iframe key={revision} title={title} src={source} loading="lazy" className="block min-h-0 w-full flex-1 border-0" />
+      ) : (
+        <p className="p-4 text-sm text-gray-600">Configura il codice di incorporamento Excel.</p>
+      )}
+    </section>
   )
 }
 
@@ -354,10 +397,10 @@ export default function DashboardDetailPage() {
     const widgetType = WIDGET_TYPES.find(w => w.id === type)
     const newWidget = {
       widget_id: `widget_${Date.now()}`,
-      tipo: type,
+      tipo: type === 'excel_embed' ? 'excel_link' : type,
       titolo: widgetType.label,
       posizione: { x: 0, y: 0, w: widgetType.defaultSize.w, h: widgetType.defaultSize.h },
-      config: {},
+      config: type === 'excel_embed' ? { excelMode: 'embed' } : {},
     }
     updateActiveTabLayout(layout => [...layout, newWidget])
     setShowAddWidget(false)
@@ -429,6 +472,7 @@ export default function DashboardDetailPage() {
           />
         )
       case 'excel_link':
+        if (widget.config.excelMode === 'embed') return <EmbeddedExcel config={widget.config} editMode={editMode} />
         return <ExcelLink config={widget.config} />
       case 'presenze':
         return (
@@ -605,7 +649,7 @@ export default function DashboardDetailPage() {
             onLayoutChange={onLayoutChange}
             isDraggable={editMode}
             isResizable={editMode}
-            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls"
+            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls, .meeting-excel-controls"
           >
             {currentLayout.map(widget => (
               <div key={widget.widget_id} className="relative">
@@ -829,7 +873,43 @@ export default function DashboardDetailPage() {
                   }}
                 />
               )}
-              {editingWidget.tipo === 'excel_link' && (
+              {editingWidget.tipo === 'excel_link' && editingWidget.config.excelMode === 'embed' && (
+                <div className="space-y-3">
+                  <label className="block text-sm font-medium">
+                    Codice o URL di incorporamento Excel
+                    <textarea
+                      rows={4}
+                      value={editingWidget.config.excelEmbedSource || ''}
+                      onChange={event => {
+                        const value = event.target.value
+                        setEditingWidget(previous => ({ ...previous, config: { ...previous.config, excelEmbedSource: value } }))
+                        updateWidgetConfig(editingWidget.widget_id, { excelEmbedSource: excelEmbedSource(value) })
+                      }}
+                      className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                    />
+                  </label>
+                  {editingWidget.config.excelEmbedSource && !excelEmbedSource(editingWidget.config.excelEmbedSource) && (
+                    <p role="status" className="text-sm text-red-700">Usa il codice di incorporamento Excel di SharePoint aziendale.</p>
+                  )}
+                  <label className="block text-sm font-medium">
+                    Link al file per Apri in Excel (facoltativo)
+                    <input
+                      type="url"
+                      value={editingWidget.config.excelOpenUrl || ''}
+                      onChange={event => {
+                        const value = event.target.value
+                        setEditingWidget(previous => ({ ...previous, config: { ...previous.config, excelOpenUrl: value } }))
+                        updateWidgetConfig(editingWidget.widget_id, { excelOpenUrl: excelSharePointUrl(value)?.href || '' })
+                      }}
+                      className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                    />
+                  </label>
+                  {editingWidget.config.excelOpenUrl && !excelSharePointUrl(editingWidget.config.excelOpenUrl) && (
+                    <p role="status" className="text-sm text-red-700">Usa il link HTTPS al file su SharePoint aziendale.</p>
+                  )}
+                </div>
+              )}
+              {editingWidget.tipo === 'excel_link' && editingWidget.config.excelMode !== 'embed' && (
                 <div>
                   <label className="block text-sm font-medium mb-1">Link (uno per riga: etichetta | URL)</label>
                   <textarea
