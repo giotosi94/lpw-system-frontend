@@ -85,31 +85,73 @@ function nextReportZoom(current, step) {
   return Math.max(50, Math.min(200, current + step))
 }
 
+function reportZoomOffset(position, size, ratio) {
+  return Math.max(0, (position + size / 2) * ratio - size / 2)
+}
+
 function ZoomableBI({ config, editMode }) {
   const [zoom, setZoom] = useState(100)
+  const [expanded, setExpanded] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState(false)
+  const frameRef = useRef(null)
   const viewportRef = useRef(null)
-  const control = 'inline-flex h-7 min-w-8 items-center justify-center rounded border border-gray-200 bg-white px-2 text-sm font-medium text-primary hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40'
+  const anchorRef = useRef(null)
+  const control = 'inline-flex h-8 min-w-8 items-center justify-center rounded border border-gray-200 bg-white px-2 text-sm font-medium text-primary hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40'
 
-  const reset = () => {
-    setZoom(100)
+  useEffect(() => {
+    const onFullscreenChange = () => setExpanded(document.fullscreenElement === frameRef.current)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [])
+
+  useEffect(() => {
     const viewport = viewportRef.current
-    if (!viewport) return
-    viewport.scrollTop = 0
-    viewport.scrollLeft = 0
+    const anchor = anchorRef.current
+    anchorRef.current = null
+    if (!viewport || !anchor) return
+    viewport.scrollLeft = anchor.left
+    viewport.scrollTop = anchor.top
+  }, [zoom])
+
+  const changeZoom = next => {
+    const viewport = viewportRef.current
+    if (!viewport || next === zoom) return
+    const ratio = next / zoom
+    anchorRef.current = next <= 100 ? { left: 0, top: 0 } : {
+      left: reportZoomOffset(viewport.scrollLeft, viewport.clientWidth, ratio),
+      top: reportZoomOffset(viewport.scrollTop, viewport.clientHeight, ratio),
+    }
+    setZoom(next)
+  }
+
+  const toggleFullscreen = async () => {
+    setFullscreenError(false)
+    try {
+      if (document.fullscreenElement === frameRef.current) await document.exitFullscreen()
+      else await frameRef.current.requestFullscreen()
+    } catch {
+      setFullscreenError(true)
+    }
   }
 
   if (!config.url) return <BIEmbed config={config} />
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
-      <div role="group" aria-label="Zoom report Power BI" className={`meeting-bi-controls flex shrink-0 flex-wrap items-center gap-1 border-b bg-gray-50 px-2 py-1 ${editMode ? 'pr-16' : ''}`}>
-        <button type="button" className={control} disabled={zoom === 50} aria-label="Riduci zoom report" onClick={() => setZoom(value => nextReportZoom(value, -10))}>−</button>
-        <button type="button" className={control} aria-label={`Zoom ${zoom} percento. Ripristina al 100 percento`} title="Ripristina al 100%" onClick={reset}>{zoom}%</button>
-        <button type="button" className={control} disabled={zoom === 200} aria-label="Ingrandisci zoom report" onClick={() => setZoom(value => nextReportZoom(value, 10))}>+</button>
+    <div ref={frameRef} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div role="group" aria-label="Zoom report Power BI" className={`meeting-bi-controls flex shrink-0 flex-wrap items-center gap-1 border-b bg-gray-50 px-2 py-1 ${editMode && !expanded ? 'pr-16' : ''}`}>
+        <button type="button" className={control} disabled={zoom === 50} aria-label="Riduci zoom report" onClick={() => changeZoom(nextReportZoom(zoom, -5))}>{'\u2212'}</button>
+        <button type="button" className={`${control} tabular-nums`} aria-label={`Zoom ${zoom} percento. Adatta il report`} title="Adatta al riquadro" onClick={() => changeZoom(100)}>{zoom}%</button>
+        <button type="button" className={control} disabled={zoom === 200} aria-label="Ingrandisci zoom report" onClick={() => changeZoom(nextReportZoom(zoom, 5))}>+</button>
+        {typeof document !== 'undefined' && document.fullscreenEnabled && (
+          <button type="button" className={`${control} ml-auto`} onClick={toggleFullscreen}>{expanded ? 'Esci da schermo intero' : 'Schermo intero'}</button>
+        )}
+        {fullscreenError && <span role="status" className="text-xs text-red-700">Schermo intero non disponibile.</span>}
       </div>
-      <div ref={viewportRef} role="region" aria-label="Visualizzazione report Power BI" tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
-        <div className="h-full w-full" style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top left' }}>
-          <BIEmbed config={config} />
+      <div ref={viewportRef} role="region" aria-label="Visualizzazione report Power BI" tabIndex={0} className="meeting-bi-controls relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" style={{ scrollbarWidth: 'thin' }}>
+        <div className="relative mx-auto overflow-hidden" style={{ width: `${zoom}%`, height: `${zoom}%`, top: zoom < 100 ? `${(100 - zoom) / 2}%` : 0 }}>
+          <div className="absolute left-0 top-0" style={{ width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})`, transformOrigin: 'top left' }}>
+            <BIEmbed config={config} />
+          </div>
         </div>
       </div>
     </div>
