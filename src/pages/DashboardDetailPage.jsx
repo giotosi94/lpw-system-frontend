@@ -526,7 +526,7 @@ export default function DashboardDetailPage() {
   const renderWidget = (widget) => {
     switch (widget.tipo) {
       case 'action_plan':
-        return <ActionPlanWidget filterReparto={widget.config.filterReparto} filterStato={widget.config.filterStato} dashboardId={id} dashboardName={dashboard.nome} title={widget.config.titolo || 'Action Plan'} />
+        return <ActionPlanWidget key={`${id}:${widget.widget_id}`} meetingWidgetId={widget.widget_id} editMode={editMode} filterReparto={widget.config.filterReparto} filterStato={widget.config.filterStato} dashboardId={id} dashboardName={dashboard.nome} title={widget.config.titolo || 'Action Plan'} />
       case 'kaizen':
         return <KaizenWidget dashboardId={id} title={widget.config.titolo || 'Kaizen collegati'} />
       case 'kpi_card':
@@ -975,7 +975,7 @@ export default function DashboardDetailPage() {
               {editingWidget.tipo === 'action_plan' && (
                 <>
                   <div>
-                    <label className="block text-sm font-medium mb-1">Filtra per Reparto</label>
+                    <label className="block text-sm font-medium mb-1">Reparto predefinito</label>
                     <input
                       value={editingWidget.config.filterReparto || ''}
                       onChange={(e) => {
