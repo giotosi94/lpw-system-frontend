@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react'
 import { useAllConfigurations } from '../../hooks/useConfigurations'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ActionPlanDetailPanel from '../ActionPlanDetailPanel'
-import ActionPlanViews from '../ActionPlanViews'
+import ActionPlanViews, { ActionPlanViewSwitch } from '../ActionPlanViews'
 
 export default function ActionPlanWidget({ filterReparto, filterStato, dashboardId, dashboardName, title = "Action Plan" }) {
   const [plans, setPlans] = useState([])
@@ -13,6 +13,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
   const [showForm, setShowForm] = useState(false)
   const [editingAP, setEditingAP] = useState(null)
   const [selectedAP, setSelectedAP] = useState(null)
+  const [viewMode, setViewMode] = useState('list')
 
   const { configs } = useAllConfigurations()
   const statiConfig = configs.stato_ap || []
@@ -97,7 +98,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
   return (
     <div className="bg-white rounded-xl shadow p-3 h-full flex flex-col overflow-hidden">
       {/* Header compatto */}
-      <div className="flex justify-between items-center mb-2 border-b pb-2">
+      <div className="flex justify-between items-center gap-2 mb-2 border-b pb-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <h3 className="font-bold text-gray-800 text-sm truncate">{title}</h3>
           <span className="text-xs text-gray-500">({counts.totale})</span>
@@ -107,14 +108,18 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
             </span>
           )}
         </div>
-        <button
-          onClick={() => { setEditingAP(null); setShowForm(true) }}
-          className="widget-action-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          title="Aggiungi action plan" aria-label="Aggiungi action plan"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <Plus size={24} strokeWidth={3} aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2" onMouseDown={(e) => e.stopPropagation()}>
+          {!loading && plans.length > 0 && (
+            <ActionPlanViewSwitch value={viewMode} onChange={setViewMode} />
+          )}
+          <button
+            onClick={() => { setEditingAP(null); setShowForm(true) }}
+            className="widget-action-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            title="Aggiungi action plan" aria-label="Aggiungi action plan"
+          >
+            <Plus size={24} strokeWidth={3} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* Body */}
@@ -133,7 +138,8 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
             showStepGant={false}
             showKanban={true}
             showCalendar={true}
-            defaultView="list"
+            viewMode={viewMode}
+            hideViewSwitch
             compact={true}
             emptyMessage="Nessun action plan in questo meeting"
             emptyAction={{
