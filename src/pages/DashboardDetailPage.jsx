@@ -12,6 +12,7 @@ import TableWidget from '../components/widgets/TableWidget'
 import ExcelLink from '../components/widgets/ExcelLink'
 import PresenzeWidget from '../components/widgets/PresenzeWidget'
 import GanttWidget from '../components/widgets/GanttWidget'
+import CalendarioEventiWidget, { FONTI_CALENDARIO, CALENDARIO_DEFAULTS } from '../components/widgets/CalendarioEventiWidget'
 import TableEditor from '../components/TableEditor'
 import 'react-grid-layout/css/styles.css'
 
@@ -19,6 +20,7 @@ const WIDGET_TYPES = [
   { id: 'action_plan', label: 'Action Plan', icon: 'AP', defaultSize: { w: 6, h: 6 } },
   { id: 'kaizen', label: 'Kaizen collegati', icon: 'KZ', defaultSize: { w: 6, h: 6 } },
   { id: 'presenze', label: 'Presenze', icon: 'PR', defaultSize: { w: 8, h: 6 } },
+  { id: 'calendario_eventi', label: 'Calendario eventi', icon: 'CAL', defaultSize: { w: 4, h: 8 } },
   { id: 'kpi_card', label: 'KPI Card', icon: 'KPI', defaultSize: { w: 3, h: 3 } },
   { id: 'text_block', label: 'Blocco Testo', icon: 'TXT', defaultSize: { w: 4, h: 4 } },
   { id: 'timer', label: 'Timer', icon: 'TMR', defaultSize: { w: 4, h: 4 } },
@@ -426,7 +428,7 @@ export default function DashboardDetailPage() {
       tipo: type === 'excel_embed' ? 'excel_link' : type,
       titolo: widgetType.label,
       posizione: { x: 0, y: 0, w: widgetType.defaultSize.w, h: widgetType.defaultSize.h },
-      config: type === 'excel_embed' ? { excelMode: 'embed' } : {},
+      config: type === 'excel_embed' ? { excelMode: 'embed' } : type === 'calendario_eventi' ? { fonte: FONTI_CALENDARIO[0].id, ...CALENDARIO_DEFAULTS } : {},
     }
     updateActiveTabLayout(layout => [...layout, newWidget])
     setShowAddWidget(false)
@@ -508,6 +510,8 @@ export default function DashboardDetailPage() {
             onChange={(newConfig) => updateWidgetConfig(widget.widget_id, newConfig)}
           />
         )
+      case 'calendario_eventi':
+        return <CalendarioEventiWidget config={widget.config} />
       case 'gantt':
         return (
           <GanttWidget
@@ -675,7 +679,7 @@ export default function DashboardDetailPage() {
             onLayoutChange={onLayoutChange}
             isDraggable={editMode}
             isResizable={editMode}
-            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls, .meeting-excel-controls"
+            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls, .meeting-excel-controls, .calendario-eventi-controls"
           >
             {currentLayout.map(widget => (
               <div key={widget.widget_id} className="relative">
@@ -858,6 +862,57 @@ export default function DashboardDetailPage() {
                   </p>
                 </div>
               )}
+              {editingWidget.tipo === 'calendario_eventi' && (() => {
+                const cfg = { ...CALENDARIO_DEFAULTS, ...editingWidget.config }
+                const setCfg = patch => {
+                  updateWidgetConfig(editingWidget.widget_id, patch)
+                  setEditingWidget(previous => ({ ...previous, config: { ...previous.config, ...patch } }))
+                }
+                return (
+                  <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-sm font-medium">
+                        Fonte dati
+                        <select value={cfg.fonte || FONTI_CALENDARIO[0].id} onChange={e => setCfg({ fonte: e.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2">
+                          {FONTI_CALENDARIO.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                        </select>
+                      </label>
+                      <label className="block text-sm font-medium">
+                        Reparto predefinito
+                        <input value={cfg.filterReparto || ''} onChange={e => setCfg({ filterReparto: e.target.value })} placeholder="Vuoto = tutti" className="mt-1 w-full rounded-lg border px-3 py-2" />
+                      </label>
+                    </div>
+                    <div>
+                      <p className="mb-1 text-sm font-medium">Colori</p>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {[
+                          ['coloreVuoto', 'Giorni passati senza eventi'],
+                          ['coloreEventi', 'Giorni con eventi'],
+                          ['coloreSoglia', 'Soglia superata'],
+                        ].map(([key, label]) => (
+                          <label key={key} className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs">
+                            <input type="color" value={cfg[key]} onChange={e => setCfg({ [key]: e.target.value })} className="h-7 w-9 shrink-0 cursor-pointer border-0 bg-transparent p-0" />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-sm font-medium">
+                        Soglia: eventi nel giorno
+                        <input type="number" min="1" max="99" step="1" value={cfg.soglia} onChange={e => {
+                          const n = Math.round(Number(e.target.value))
+                          if (Number.isFinite(n) && n >= 1 && n <= 99) setCfg({ soglia: n })
+                        }} className="mt-1 w-full rounded-lg border px-3 py-2" />
+                      </label>
+                      <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                        <input type="checkbox" checked={cfg.evidenziaGravi !== false} onChange={e => setCfg({ evidenziaGravi: e.target.checked })} />
+                        Colore soglia anche con gravità Alta o Critica
+                      </label>
+                    </div>
+                  </div>
+                )
+              })()}
               {editingWidget.tipo === 'action_plan' && (
                 <>
                   <div>
