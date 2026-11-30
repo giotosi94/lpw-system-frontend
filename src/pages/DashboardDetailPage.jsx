@@ -65,6 +65,41 @@ function timerText(ms) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function nextReportZoom(current, step) {
+  return Math.max(50, Math.min(200, current + step))
+}
+
+function ZoomableBI({ config, editMode }) {
+  const [zoom, setZoom] = useState(100)
+  const viewportRef = useRef(null)
+  const control = 'inline-flex h-7 min-w-8 items-center justify-center rounded border border-gray-200 bg-white px-2 text-sm font-medium text-primary hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40'
+
+  const reset = () => {
+    setZoom(100)
+    const viewport = viewportRef.current
+    if (!viewport) return
+    viewport.scrollTop = 0
+    viewport.scrollLeft = 0
+  }
+
+  if (!config.url) return <BIEmbed config={config} />
+
+  return (
+    <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div role="group" aria-label="Zoom report Power BI" className={`meeting-bi-controls flex shrink-0 flex-wrap items-center gap-1 border-b bg-gray-50 px-2 py-1 ${editMode ? 'pr-16' : ''}`}>
+        <button type="button" className={control} disabled={zoom === 50} aria-label="Riduci zoom report" onClick={() => setZoom(value => nextReportZoom(value, -10))}>−</button>
+        <button type="button" className={control} aria-label={`Zoom ${zoom} percento. Ripristina al 100 percento`} title="Ripristina al 100%" onClick={reset}>{zoom}%</button>
+        <button type="button" className={control} disabled={zoom === 200} aria-label="Ingrandisci zoom report" onClick={() => setZoom(value => nextReportZoom(value, 10))}>+</button>
+      </div>
+      <div ref={viewportRef} role="region" aria-label="Visualizzazione report Power BI" tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+        <div className="h-full w-full" style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top left' }}>
+          <BIEmbed config={config} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function MeetingTimer({ config }) {
   const duration = timerSeconds(config.timerSeconds) * 1000
   const [remaining, setRemaining] = useState(duration)
@@ -107,6 +142,9 @@ function MeetingTimer({ config }) {
   return (
     <section className="flex h-full flex-col overflow-auto rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
       <h3 className="shrink-0 truncate border-b pb-2 pr-16 text-sm font-semibold">{config.titolo || 'Timer'}</h3>
+      {typeof config.timerAgenda === 'string' && config.timerAgenda.trim() && (
+        <p className="shrink-0 whitespace-pre-wrap break-words pt-2 text-center text-sm font-medium text-gray-700">{config.timerAgenda.trim()}</p>
+      )}
       <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
         <p role="timer" aria-label="Tempo rimanente" className={`text-3xl font-bold tabular-nums ${expired ? 'text-red-700' : 'text-primary'}`}>{timerText(remaining)}</p>
         <div className="h-1.5 w-full rounded-full bg-gray-200" aria-hidden="true">
@@ -320,7 +358,7 @@ export default function DashboardDetailPage() {
       case 'timer':
         return <MeetingTimer key={timerSeconds(widget.config.timerSeconds)} config={widget.config} />
       case 'bi_embed':
-        return <BIEmbed config={widget.config} />
+        return <ZoomableBI key={widget.config.url} config={widget.config} editMode={editMode} />
       case 'table':
         return (
           <TableWidget
@@ -506,7 +544,7 @@ export default function DashboardDetailPage() {
             onLayoutChange={onLayoutChange}
             isDraggable={editMode}
             isResizable={editMode}
-            draggableCancel=".widget-action-btn, .meeting-timer-controls"
+            draggableCancel=".widget-action-btn, .meeting-timer-controls, .meeting-bi-controls"
           >
             {currentLayout.map(widget => (
               <div key={widget.widget_id} className="relative">
@@ -647,6 +685,21 @@ export default function DashboardDetailPage() {
                         updateWidgetConfig(editingWidget.widget_id, { timerSeconds: value })
                       }} className="mt-1 w-full rounded-lg border px-3 py-2" />
                     <span className="block text-xs font-normal text-gray-500">300 secondi = 5 minuti</span>
+                  </label>
+                  <label className="block text-sm font-medium">
+                    Scaletta sopra il timer
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={editingWidget.config.timerAgenda || ''}
+                      placeholder={'Tempo tot 25 min\nSicurezza 7 min · Qualità 5 min · Performance 7 min · Piani azione 6 min'}
+                      onChange={event => {
+                        const timerAgenda = event.target.value
+                        updateWidgetConfig(editingWidget.widget_id, { timerAgenda })
+                        setEditingWidget(previous => ({ ...previous, config: { ...previous.config, timerAgenda } }))
+                      }}
+                      className="mt-1 w-full rounded-lg border px-3 py-2"
+                    />
                   </label>
                   <label className="block text-sm font-medium">
                     Messaggio a fine tempo
