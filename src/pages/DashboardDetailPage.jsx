@@ -25,7 +25,6 @@ const WIDGET_TYPES = [
   { id: 'bi_embed', label: 'Embed BI', icon: 'BI', defaultSize: { w: 6, h: 6 } },
   { id: 'table', label: 'Tabella', icon: 'TAB', defaultSize: { w: 6, h: 5 } },
   { id: 'excel_embed', label: 'Excel incorporato', icon: 'XLS', defaultSize: { w: 8, h: 8 } },
-  { id: 'excel_link', label: 'Link Excel', icon: 'XLS', defaultSize: { w: 4, h: 4 } },
   { id: 'gantt', label: 'Gantt', icon: 'GNT', defaultSize: { w: 12, h: 8 } },
 ]
 
@@ -207,6 +206,18 @@ function MeetingTimer({ config }) {
   const [remaining, setRemaining] = useState(duration)
   const [deadline, setDeadline] = useState(null)
   const expired = remaining === 0
+  const expirationDialogRef = useRef(null)
+  const expirationMessage = String(config.timerMessage ?? '').trim() || 'Tempo scaduto'
+
+  useEffect(() => {
+    if (!expired) return
+    const dialog = expirationDialogRef.current
+    if (!dialog) return
+    if (!dialog.open) dialog.showModal()
+    return () => {
+      if (dialog.open) dialog.close()
+    }
+  }, [expired])
 
   useEffect(() => {
     if (deadline === null) return
@@ -255,7 +266,7 @@ function MeetingTimer({ config }) {
           <div className={`h-full rounded-full ${expired ? 'bg-red-700' : 'bg-primary'}`} style={{ width: `${expired ? 100 : Math.min(100, 100 * remaining / duration)}%` }} />
         </div>
         <div role="status" className="w-full">
-          {expired && <p className="break-words rounded bg-red-700 px-2 py-1 text-center text-sm font-semibold text-white">{String(config.timerMessage ?? '').trim() || 'Tempo scaduto'}</p>}
+          {expired && <p className="break-words rounded bg-red-700 px-2 py-1 text-center text-sm font-semibold text-white">{expirationMessage}</p>}
         </div>
       </div>
       <div className="meeting-timer-controls flex shrink-0 flex-wrap justify-center gap-2">
@@ -264,6 +275,21 @@ function MeetingTimer({ config }) {
         </button>
         <button type="button" onClick={reset} className="rounded-lg border px-3 py-1.5 text-sm font-medium">Azzera</button>
       </div>
+      <dialog
+        ref={expirationDialogRef}
+        role="alertdialog"
+        aria-label="Avviso di scadenza del timer"
+        className="fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-2xl border-0 bg-white p-0 text-gray-900 shadow-2xl backdrop:bg-black/50"
+      >
+        <div className="h-2 bg-red-700" aria-hidden="true" />
+        <div className="space-y-4 p-6 text-center sm:p-8">
+          <p className="text-4xl font-bold tabular-nums text-red-700" aria-hidden="true">00:00</p>
+          <p className="break-words text-2xl font-bold" role="alert">{expirationMessage}</p>
+          <form method="dialog">
+            <button type="submit" autoFocus className="rounded-lg bg-red-700 px-6 py-2.5 font-semibold text-white hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">OK</button>
+          </form>
+        </div>
+      </dialog>
     </section>
   )
 }
