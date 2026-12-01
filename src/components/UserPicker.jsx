@@ -25,6 +25,7 @@ export default function UserPicker({
   disabled = false,
   required = false,
   minSearchChars = 0,
+  showRoleBadge = true,
 }) {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -167,6 +168,7 @@ export default function UserPicker({
             users={filteredUsers}
             onSelect={selectUser}
             search={search}
+            showRoleBadge={showRoleBadge}
           />
         )}
       </div>
@@ -230,6 +232,7 @@ export default function UserPicker({
           users={filteredUsers}
           onSelect={selectUser}
           search={search}
+          showRoleBadge={showRoleBadge}
         />
       )}
     </div>
@@ -239,7 +242,7 @@ export default function UserPicker({
 // ──────────────────────────────────────────
 // DROPDOWN INTERNO
 // ──────────────────────────────────────────
-function Dropdown({ loading, users, onSelect, search }) {
+function Dropdown({ loading, users, onSelect, search, showRoleBadge }) {
   if (loading) {
     return (
       <div className="absolute z-30 mt-1 w-full bg-white border rounded-lg shadow-lg p-4 text-center text-sm text-gray-400">
@@ -269,7 +272,7 @@ function Dropdown({ loading, users, onSelect, search }) {
                 {u.job_title || u.email}
               </div>
             </div>
-            <RoleBadge role={u.role} />
+            {showRoleBadge && <RoleBadge role={u.role} />}
           </button>
         ))
       )}
