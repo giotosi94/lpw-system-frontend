@@ -158,11 +158,15 @@ const [form, setForm] = useState({
 
 const statiConfig = configs.stato_ap || []
   const categoriePerditaConfig = configs.categorie_perdita || []
+  const isEditingPlan = Boolean(plan?._id)
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[95vh] overflow-y-auto">
-        <div className="bg-primary text-white px-6 py-3 flex justify-between items-center sticky top-0 z-10">
+      <div
+        className={`bg-white rounded-lg shadow-xl max-w-3xl w-full ${isEditingPlan ? 'flex flex-col overflow-hidden' : 'max-h-[95vh] overflow-y-auto'}`}
+        style={isEditingPlan ? { height: 'min(42rem, calc(100vh - 2rem))' } : undefined}
+      >
+        <div className="bg-primary text-white px-6 py-3 flex shrink-0 justify-between items-center sticky top-0 z-10">
           <h2 className="text-lg font-semibold">
             {plan ? `Modifica ${plan.numero}` : 'Nuovo Action Plan'}
             {prefilledKaizen && !plan && (
@@ -181,7 +185,8 @@ const statiConfig = configs.stato_ap || []
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className={isEditingPlan ? 'min-h-0 flex flex-1 flex-col' : 'p-6 space-y-4'}>
+          <div className={isEditingPlan ? 'min-h-0 flex-1 overflow-y-auto p-6 space-y-4' : 'space-y-4'}>
           {form.parent_type === 'major_kaizen' && (routeOptions.length > 0 || form.route_source) && (
             <label className="block text-sm">Anomalia collegata
               <select disabled={lockRouteSource} className="w-full border rounded-lg px-3 py-2" value={form.route_source?.anomaly_id || ''} onChange={event => {
@@ -341,7 +346,8 @@ const statiConfig = configs.stato_ap || []
             </Field>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t">
+          </div>
+          <div className={isEditingPlan ? 'flex shrink-0 justify-end gap-2 border-t bg-white px-6 py-3' : 'flex justify-end gap-2 pt-3 border-t'}>
             <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg">
               Annulla
             </button>
