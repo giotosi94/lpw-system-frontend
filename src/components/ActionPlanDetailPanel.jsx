@@ -535,7 +535,7 @@ export default function ActionPlanDetailPanel({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex items-baseline gap-2">
                 <span className="font-mono text-xs opacity-80 flex-shrink-0">{detail.numero}</span>
-                <h2 className="text-base font-bold truncate" title={detail.titolo}>{detail.titolo}</h2>
+                <h2 className="min-w-0 break-words text-lg font-bold leading-tight sm:text-xl">{detail.titolo}</h2>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
               {!isLocked && !detail.is_cancelled && onCancel && (
