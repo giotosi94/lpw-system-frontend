@@ -130,7 +130,6 @@ export default function ActionPlanViews({
   const requestedView = controlledView || internalView
   const viewMode = requestedView === 'calendar' && showCalendar ? 'calendar' : 'list'
   const setViewMode = onViewModeChange || setInternalView
-  const [calendarDays, setCalendarDays] = useState(30)
 
   if (plans.length === 0) {
     return (
@@ -175,8 +174,6 @@ export default function ActionPlanViews({
       {viewMode === 'calendar' && (
         <CalendarView
           plans={plans}
-          calendarDays={calendarDays}
-          setCalendarDays={setCalendarDays}
           onSelectAP={onSelectAP}
         />
       )}
@@ -266,20 +263,13 @@ function ListView({
   )
 }
 
-function CalendarView({ plans, calendarDays, setCalendarDays, onSelectAP }) {
+function CalendarView({ plans, onSelectAP }) {
   const oggi = new Date()
   oggi.setHours(0, 0, 0, 0)
-  const fineSettimana = new Date(oggi)
-  fineSettimana.setDate(fineSettimana.getDate() + (7 - oggi.getDay()))
-  fineSettimana.setHours(23, 59, 59, 999)
-  const fineProssimePeriodo = new Date(fineSettimana)
-  fineProssimePeriodo.setDate(fineProssimePeriodo.getDate() + calendarDays)
-
   const apsAttivi = plans.filter(p => !p.is_cancelled && p.stato !== 'Done' && p.stato !== 'Chiuso')
 
   const scaduti = []
   const oggiAPs = []
-  const settimanaAPs = []
   const prossimeAPs = []
   const senzaScadenza = []
 
@@ -295,12 +285,10 @@ function CalendarView({ plans, calendarDays, setCalendarDays, onSelectAP }) {
       scaduti.push({ ...ap, _giorniRitardo: giorniRitardo })
     } else if (scadenza.getTime() === oggi.getTime()) {
       oggiAPs.push(ap)
-    } else if (scadenza <= fineSettimana) {
-      settimanaAPs.push(ap)
-    } else if (scadenza <= fineProssimePeriodo) {
-      prossimeAPs.push(ap)
-    } else {
+    } else if (Number.isNaN(scadenza.getTime())) {
       senzaScadenza.push(ap)
+    } else {
+      prossimeAPs.push(ap)
     }
   })
 
@@ -311,34 +299,17 @@ function CalendarView({ plans, calendarDays, setCalendarDays, onSelectAP }) {
   }
   scaduti.sort(sortByDate)
   oggiAPs.sort(sortByDate)
-  settimanaAPs.sort(sortByDate)
   prossimeAPs.sort(sortByDate)
 
   const colonne = [
     { id: 'scaduti', label: 'Scaduti', headerBg: 'bg-red-100', headerText: 'text-red-700', border: 'border-red-300', plans: scaduti },
     { id: 'oggi', label: 'Oggi', headerBg: 'bg-yellow-100', headerText: 'text-yellow-800', border: 'border-yellow-300', plans: oggiAPs },
-    { id: 'settimana', label: 'Questa settimana', headerBg: 'bg-gray-100', headerText: 'text-gray-700', border: 'border-gray-200', plans: settimanaAPs },
-    { id: 'prossime', label: `Prossimi ${calendarDays} giorni`, headerBg: 'bg-gray-100', headerText: 'text-gray-700', border: 'border-gray-200', plans: prossimeAPs },
+    { id: 'prossime', label: 'Prossimi', headerBg: 'bg-gray-100', headerText: 'text-gray-700', border: 'border-gray-200', plans: prossimeAPs },
   ]
 
   return (
     <div className="space-y-4">
-      <div className="bg-white p-3 rounded-lg shadow-sm flex items-center gap-3 flex-wrap">
-        <span className="text-xs font-medium text-gray-600 uppercase">Periodo "Prossimi giorni":</span>
-        <div className="flex gap-1">
-          {[7, 14, 30, 60, 90].map(d => (
-            <button
-              key={d}
-              onClick={() => setCalendarDays(d)}
-              className={`px-3 py-1 text-xs rounded ${calendarDays === d ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-            >
-              {d}gg
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {colonne.map(col => (
           <div key={col.id} className={`rounded-lg border ${col.border} bg-white flex flex-col`}>
             <div className={`${col.headerBg} ${col.headerText} px-3 py-2 rounded-t-md font-semibold text-sm flex justify-between items-center`}>
@@ -359,7 +330,7 @@ function CalendarView({ plans, calendarDays, setCalendarDays, onSelectAP }) {
       {senzaScadenza.length > 0 && (
         <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4">
           <div className="flex items-center gap-2 mb-3">
-            <h3 className="font-bold text-gray-700">Senza scadenza o lontane</h3>
+            <h3 className="font-bold text-gray-700">Senza scadenza</h3>
             <span className="text-xs bg-white px-2 py-0.5 rounded-full font-bold text-gray-700">{senzaScadenza.length}</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
