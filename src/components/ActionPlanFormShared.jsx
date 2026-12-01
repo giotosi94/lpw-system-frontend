@@ -272,7 +272,8 @@ const statiConfig = configs.stato_ap || []
                   }
                 }}
                 mode="single"
-                placeholder="Cerca utente per nome, email..."
+                minSearchChars={2}
+                placeholder="Digita almeno 2 caratteri"
               />
             </Field>
           </div>
