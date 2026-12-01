@@ -24,11 +24,13 @@ export default function UserPicker({
   placeholder = 'Cerca utente...',
   disabled = false,
   required = false,
+  minSearchChars = 0,
 }) {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const meetsSearchMinimum = search.trim().length >= minSearchChars
   const wrapperRef = useRef(null)
   const inputRef = useRef(null)
 
@@ -154,12 +156,12 @@ export default function UserPicker({
               required={required}
               className="w-full border rounded-lg pl-9 pr-9 py-2 text-sm"
             />
-            <ChevronDown size={14} className="absolute right-3 top-3 text-gray-400" />
+            {minSearchChars === 0 && <ChevronDown size={14} className="absolute right-3 top-3 text-gray-400" />}
           </div>
         )}
 
         {/* Dropdown */}
-        {open && !disabled && !value && (
+        {open && !disabled && !value && meetsSearchMinimum && (
           <Dropdown
             loading={loading}
             users={filteredUsers}
@@ -222,7 +224,7 @@ export default function UserPicker({
       </div>
 
       {/* Dropdown */}
-      {open && !disabled && (
+      {open && !disabled && meetsSearchMinimum && (
         <Dropdown
           loading={loading}
           users={filteredUsers}
