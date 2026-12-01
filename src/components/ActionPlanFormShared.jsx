@@ -272,9 +272,9 @@ const statiConfig = configs.stato_ap || []
                   }
                 }}
                 mode="single"
-                minSearchChars={2}
+                minSearchChars={1}
                 showRoleBadge={false}
-                placeholder="Digita almeno 2 caratteri"
+                placeholder="Cerca per nome o email…"
               />
             </Field>
           </div>
@@ -289,8 +289,9 @@ const statiConfig = configs.stato_ap || []
                   .map(item => ({ id: item.id, name: item.name })),
               })}
               mode="multi"
+              minSearchChars={1}
               showRoleBadge={false}
-              placeholder="Aggiungi persone..."
+              placeholder="Cerca per nome o email…"
             />
           </Field>
 
