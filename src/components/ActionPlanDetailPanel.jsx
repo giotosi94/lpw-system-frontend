@@ -532,13 +532,13 @@ export default function ActionPlanDetailPanel({
 
   return (
     <Modal>
-      <div className="max-h-[calc(90vh-60px)] overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div>
-          <div className="bg-primary text-white px-4 py-2.5">
+          <div className="bg-primary text-white px-6 py-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex items-baseline gap-2">
                 <span className="font-mono text-xs opacity-80 flex-shrink-0">{detail.numero}</span>
-                <h2 className="min-w-0 break-words text-lg font-bold leading-tight sm:text-xl">{detail.titolo}</h2>
+                <h2 className="min-w-0 break-words text-lg font-semibold leading-tight">{detail.titolo}</h2>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
               {!isLocked && !detail.is_cancelled && onCancel && (
@@ -952,7 +952,7 @@ export default function ActionPlanDetailPanel({
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap justify-end gap-2 border-t bg-white px-4 py-3">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-white px-6 py-3">
         <button
           type="button"
           onClick={onClose}
@@ -1071,7 +1071,7 @@ const SMALL_BUTTON = 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs borde
 function Modal({ children }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-hidden">
+      <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full flex flex-col overflow-hidden" style={{ height: 'min(42rem, calc(100vh - 2rem))' }}>
         {children}
       </div>
     </div>
