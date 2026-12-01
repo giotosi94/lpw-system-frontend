@@ -529,6 +529,17 @@ export default function ActionPlanDetailPanel({
   const allegati = detail.allegati || []
   const immagini = allegati.filter(allegato => allegato.tipo?.startsWith('image/'))
   const documenti = allegati.filter(allegato => !allegato.tipo?.startsWith('image/'))
+  const parentLabel = (detail.parent_label || '').trim()
+  const linkedParentName = detail.parent_type === 'dashboard'
+    ? parentLabel.replace(/^dashboard\s*[·:–—-]\s*/i, '').split(/\s+[-–—·]\s+/, 1)[0].trim()
+    : parentLabel || ({
+        pillar: 'Pillar',
+        kaizen: 'Kaizen',
+        major_kaizen: 'Major',
+        'major-kaizen': 'Major',
+        segnalazione: 'Segnalazione',
+      })[detail.parent_type]
+
 
   return (
     <Modal>
@@ -600,7 +611,7 @@ export default function ActionPlanDetailPanel({
             </div>
           )}
 
-          <div className="border-b px-4 py-3 space-y-2">
+          <div className="border-b px-4 sm:px-6 py-4 space-y-2">
           {detail.is_cancelled && (
               <div className="bg-red-100 border border-red-300 rounded p-2 text-xs">
                 <div className="font-bold text-red-800 mb-1">Action Plan annullato</div>
@@ -615,16 +626,17 @@ export default function ActionPlanDetailPanel({
                 )}
               </div>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {statoModificabile ? (
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-gray-600 mb-0.5">Stato</div>
+              <div className="text-sm font-medium text-gray-700 mb-1">Stato</div>
               <select
+                aria-label="Stato"
                 value={detail.stato || 'Aperto'}
                 onChange={event => {
                   if (event.target.value !== detail.stato) changeStato(event.target.value)
                 }}
-                className="h-8 w-full px-2 border border-gray-200 rounded-md bg-white text-xs text-gray-800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-gray-400"
+                className="h-[42px] w-full px-3 border border-gray-200 rounded-lg bg-white text-base text-gray-800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-gray-400"
               >
                 {opzioniStato.map(stato => (
                   <option key={stato} value={stato}>{stato}</option>
@@ -638,17 +650,17 @@ export default function ActionPlanDetailPanel({
           )}
 
           <SidebarRow label="Categoria">
-            <span className="truncate">{detail.categoria_perdita || detail.tipo_perdita || '—'}</span>
+            <span>{detail.categoria_perdita || detail.tipo_perdita || '—'}</span>
           </SidebarRow>
 
           <SidebarRow label="Responsabile">
             {detail.responsabile ? (
-              <div className="flex items-center gap-1">
-                <Avatar name={detail.responsabile} size={16} />
-                <span className="text-xs">{detail.responsabile}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <Avatar name={detail.responsabile} size={24} />
+                <span className="text-base">{detail.responsabile}</span>
               </div>
             ) : (
-              <span className="text-xs text-gray-400">—</span>
+              <span className="text-base text-gray-400">—</span>
             )}
           </SidebarRow>
 
@@ -658,8 +670,8 @@ export default function ActionPlanDetailPanel({
               <div className="flex flex-col gap-0.5 min-w-0">
                 {detail.partecipanti.map(p => (
                   <div key={p.id || p.name} className="flex items-center gap-1 min-w-0">
-                    <Avatar name={p.name} size={16} />
-                    <span className="text-xs truncate">{p.name}</span>
+                    <Avatar name={p.name} size={24} />
+                    <span className="text-base">{p.name}</span>
                   </div>
                 ))}
               </div>
@@ -667,7 +679,7 @@ export default function ActionPlanDetailPanel({
           )}
 
           <SidebarRow label="Scadenza">
-            <span className={`text-xs ${detail.stato_visuale === 'In Ritardo' ? 'text-red-600 font-bold' : ''}`}>
+            <span className={`text-base ${detail.stato_visuale === 'In Ritardo' ? 'text-red-600 font-bold' : ''}`}>
               {detail.data_scadenza
                 ? new Date(detail.data_scadenza).toLocaleDateString('it-IT')
                 : '—'}
@@ -677,36 +689,23 @@ export default function ActionPlanDetailPanel({
 
           {detail.parent_type && detail.parent_type !== 'standalone' && (
             <SidebarRow label="Collegato a">
-              <div className="text-xs">
-                <span>
-                  {detail.parent_type === 'pillar' && 'Pillar'}
-                  {detail.parent_type === 'kaizen' && 'Kaizen'}
-                  {detail.parent_type === 'dashboard' && 'Dashboard'}
-                  {['major_kaizen', 'major-kaizen'].includes(detail.parent_type) && 'Major'}
-                  {detail.parent_type === 'segnalazione' && 'Segnalazione'}
-                  {detail.parent_label && ` · ${detail.parent_label}`}
-                </span>
-              </div>
+              {linkedParentName || '—'}
             </SidebarRow>
           )}
 
           {detail.pillar_id && detail.parent_type !== 'pillar' && (
             <SidebarRow label="Pillar">
-              <span className="text-xs text-gray-700">{pillars.find(item => item._id === detail.pillar_id)?.sigla || '—'}</span>
+              <span className="text-base text-gray-700">{pillars.find(item => item._id === detail.pillar_id)?.sigla || '—'}</span>
             </SidebarRow>
           )}
 
-          {(detail.reparto || detail.linea || detail.macchina) && (
-            <SidebarRow label="Location">
-              <span title={[detail.reparto, detail.linea, detail.macchina].filter(Boolean).join(' · ')}>{[detail.reparto, detail.linea, detail.macchina].filter(Boolean).join(' · ')}</span>
-            </SidebarRow>
-          )}
-
+          <SidebarRow label="Reparto">{detail.reparto || '—'}</SidebarRow>
+          <SidebarRow label="Linea">{detail.linea || '—'}</SidebarRow>
 
             </div>
           </div>
 
-          <div className="p-4 space-y-4">
+          <div className="px-4 sm:px-6 py-4 space-y-4">
 
             <Section title={`Checklist ${checklistTotali ? `(${checklistCompletati}/${checklistTotali})` : ''}`}>
               {checklistTotali > 0 && (
@@ -735,7 +734,7 @@ export default function ActionPlanDetailPanel({
                         <Square size={16} className="text-gray-400" />
                       )}
                     </button>
-                    <span className={`flex-1 text-sm ${item.completato ? 'line-through text-gray-400' : ''}`}>
+                    <span className={`flex-1 text-base ${item.completato ? 'line-through text-gray-400' : ''}`}>
                       {item.testo}
                     </span>
                     {!isLocked && (
@@ -763,12 +762,12 @@ export default function ActionPlanDetailPanel({
                       }
                     }}
                     placeholder="Aggiungi item..."
-                    className="flex-1 min-w-0 border rounded px-2.5 py-1 text-sm"
+                    className="flex-1 min-w-0 min-h-[42px] border rounded-lg px-3 py-2 text-base"
                   />
                   <button
                     type="button"
                     onClick={addChecklistItem}
-                    className="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded text-xs hover:bg-gray-200"
+                    className="px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-base hover:bg-gray-200"
                   >
                     + Item
                   </button>
@@ -886,7 +885,7 @@ export default function ActionPlanDetailPanel({
                             {new Date(commento.timestamp).toLocaleString('it-IT')}
                           </span>
                         </div>
-                        <div className="text-sm whitespace-pre-wrap">
+                        <div className="text-base whitespace-pre-wrap">
                           {renderWithMentionsTags(commento.testo)}
                         </div>
                       </div>
@@ -896,7 +895,7 @@ export default function ActionPlanDetailPanel({
               </div>
 
               {!isLocked && (
-                <div className="flex gap-2">
+                <div className="flex gap-2 [&_textarea]:!text-base">
   <MentionTextarea
     value={nuovoCommento}
     onChange={setNuovoCommento}
@@ -921,7 +920,7 @@ export default function ActionPlanDetailPanel({
                   type="button"
                   aria-expanded={showFeed}
                   onClick={() => setShowFeed(value => !value)}
-                  className="w-full flex items-center justify-between text-xs text-gray-600 hover:text-gray-900"
+                  className="w-full flex items-center justify-between text-sm text-gray-600 hover:text-gray-900"
                 >
                   <span>Attività ({detail.feed.length})</span>
                   <span aria-hidden="true">{showFeed ? '−' : '+'}</span>
@@ -956,7 +955,7 @@ export default function ActionPlanDetailPanel({
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-1.5 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
+          className="px-4 py-2.5 rounded-lg border border-gray-300 text-base text-gray-700 hover:bg-gray-50"
         >
           Esci
         </button>
@@ -964,7 +963,7 @@ export default function ActionPlanDetailPanel({
           <button
             type="button"
             onClick={riapriAP}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-primary text-sm font-medium text-primary hover:bg-gray-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-primary text-base font-medium text-primary hover:bg-gray-50"
           >
             <RotateCcw size={14} /> Riapri
           </button>
@@ -973,7 +972,7 @@ export default function ActionPlanDetailPanel({
             type="button"
             onClick={chiudiAP}
             disabled={closing}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-base font-medium text-white hover:bg-primary-light disabled:opacity-50"
           >
             <Lock size={14} /> {closing ? 'Finalizzazione...' : 'Finalizza'}
           </button>
@@ -1066,7 +1065,7 @@ export default function ActionPlanDetailPanel({
   )
 }
 
-const SMALL_BUTTON = 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-gray-300 rounded-md text-gray-600 bg-white hover:border-primary hover:text-primary focus:border-primary focus:text-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed'
+const SMALL_BUTTON = 'inline-flex items-center gap-1.5 px-2.5 py-1 text-sm border border-gray-300 rounded-md text-gray-600 bg-white hover:border-primary hover:text-primary focus:border-primary focus:text-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed'
 
 function Modal({ children }) {
   return (
@@ -1113,7 +1112,7 @@ function Section({ title, actions, children }) {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-gray-700">{title}</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">{title}</h3>
         {actions || null}
       </div>
       {children}
@@ -1124,8 +1123,8 @@ function Section({ title, actions, children }) {
 function SidebarRow({ label, children }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] font-medium text-gray-600 mb-0.5">{label}</div>
-      <div className="h-8 px-2.5 flex items-center border border-gray-200 rounded-md bg-gray-50 text-xs text-gray-800 truncate">{children}</div>
+      <div className="text-sm font-medium text-gray-700 mb-1">{label}</div>
+      <div className="min-h-[42px] px-3 py-2 flex items-center border border-gray-200 rounded-lg bg-gray-50 text-base text-gray-800 [overflow-wrap:anywhere]">{children}</div>
     </div>
   )
 }
