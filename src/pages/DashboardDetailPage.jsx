@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import GridLayout from 'react-grid-layout'
 import api from '../services/api'
 import { Save, ArrowLeft, Plus, Trash2, Settings, Edit2, X, Check, Copy } from 'lucide-react'
-import ActionPlanWidget from '../components/widgets/ActionPlanWidget'
+import ActionPlanWidget, { ActionPlanStateChoices, normalizeActionPlanStates } from '../components/widgets/ActionPlanWidget'
 import KaizenWidget from '../components/widgets/KaizenWidget'
 import KPICard from '../components/widgets/KPICard'
 import TextBlock from '../components/widgets/TextBlock'
@@ -526,7 +526,7 @@ export default function DashboardDetailPage() {
   const renderWidget = (widget) => {
     switch (widget.tipo) {
       case 'action_plan':
-        return <ActionPlanWidget key={`${id}:${widget.widget_id}`} meetingWidgetId={widget.widget_id} editMode={editMode} filterReparto={widget.config.filterReparto} filterStato={widget.config.filterStato} dashboardId={id} dashboardName={dashboard.nome} title={widget.config.titolo || 'Action Plan'} />
+        return <ActionPlanWidget key={`${id}:${widget.widget_id}`} meetingWidgetId={widget.widget_id} editMode={editMode} filterReparto={widget.config.filterReparto} filterStato={widget.config.filterStato} filterStati={widget.config.filterStati} dashboardId={id} dashboardName={dashboard.nome} title={widget.config.titolo || 'Action Plan'} />
       case 'kaizen':
         return <KaizenWidget dashboardId={id} title={widget.config.titolo || 'Kaizen collegati'} />
       case 'kpi_card':
@@ -986,22 +986,15 @@ export default function DashboardDetailPage() {
                       placeholder="Lascia vuoto per tutti"
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Filtra per Stato</label>
-                    <select
-                      value={editingWidget.config.filterStato || ''}
-                      onChange={(e) => {
-                        updateWidgetConfig(editingWidget.widget_id, { filterStato: e.target.value })
-                        setEditingWidget({ ...editingWidget, config: { ...editingWidget.config, filterStato: e.target.value } })
-                      }}
-                      className="w-full border rounded-lg px-3 py-2"
-                    >
-                      <option value="">Tutti</option>
-                      <option>Da Fare</option>
-                      <option>In Corso</option>
-                      <option>Completato</option>
-                    </select>
-                  </div>
+                  <ActionPlanStateChoices
+                    label="Stati predefiniti"
+                    value={normalizeActionPlanStates(editingWidget.config.filterStati ?? editingWidget.config.filterStato)}
+                    onChange={filterStati => {
+                      const patch = { filterStati, filterStato: '' }
+                      updateWidgetConfig(editingWidget.widget_id, patch)
+                      setEditingWidget(previous => ({ ...previous, config: { ...previous.config, ...patch } }))
+                    }}
+                  />
                 </>
               )}
               {editingWidget.tipo === 'table' && (
