@@ -104,6 +104,9 @@ export default function ActionPlanDetailPanel({
     statiConfig.find(stato => stato.label === 'Aperto' && !stato.is_terminal)?.label ||
     statiConfig.find(stato => !stato.is_terminal)?.label ||
     'Aperto'
+  const statiModificabili = ['Aperto', 'Pianificato', 'Monitoraggio']
+  const opzioniStato = Array.from(new Set([detail.stato, ...statiModificabili].filter(Boolean)))
+  const statoModificabile = !isLocked && !detail.is_cancelled && (!detail.stato || statiModificabili.includes(detail.stato))
 
   useEffect(() => {
     api
@@ -613,9 +616,26 @@ export default function ActionPlanDetailPanel({
               </div>
             )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
-          <SidebarRow label="Stato">
-            {detail.stato || '—'}
-          </SidebarRow>
+          {statoModificabile ? (
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-gray-600 mb-0.5">Stato</div>
+              <select
+                value={detail.stato || 'Aperto'}
+                onChange={event => {
+                  if (event.target.value !== detail.stato) changeStato(event.target.value)
+                }}
+                className="h-8 w-full px-2 border border-gray-200 rounded-md bg-white text-xs text-gray-800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-gray-400"
+              >
+                {opzioniStato.map(stato => (
+                  <option key={stato} value={stato}>{stato}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <SidebarRow label="Stato">
+              {detail.stato || '—'}
+            </SidebarRow>
+          )}
 
           <SidebarRow label="Categoria">
             <span className="truncate">{detail.categoria_perdita || detail.tipo_perdita || '—'}</span>
