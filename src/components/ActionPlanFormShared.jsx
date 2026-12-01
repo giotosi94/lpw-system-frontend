@@ -95,6 +95,10 @@ const [form, setForm] = useState({
   async function handleSubmit(e) {
     e.preventDefault()
     if (saving) return
+    if (!plan?._id && (!form.reparto?.trim() || !form.linea?.trim())) {
+      alert('Seleziona Reparto e Linea')
+      return
+    }
     if (!form.data_scadenza) {
       alert('La scadenza è obbligatoria')
       return
@@ -272,8 +276,10 @@ const statiConfig = configs.stato_ap || []
 
           {/* Reparto → Linea → Macchina */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Reparto">
+            <Field label={isEditingPlan ? 'Reparto' : 'Reparto *'}>
               <select
+                aria-label="Reparto"
+                required={!isEditingPlan}
                 value={form.reparto}
                 onChange={(e) => handleRepartoChange(e.target.value)}
                 className="w-full border rounded-lg px-3 py-2"
@@ -290,8 +296,10 @@ const statiConfig = configs.stato_ap || []
                 )}
               </select>
             </Field>
-            <Field label="Linea">
+            <Field label={isEditingPlan ? 'Linea' : 'Linea *'}>
               <select
+                aria-label="Linea"
+                required={!isEditingPlan}
                 value={form.linea}
                 onChange={(e) => handleLineaChange(e.target.value)}
                 disabled={!form.reparto}
