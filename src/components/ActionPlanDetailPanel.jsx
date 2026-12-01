@@ -149,7 +149,6 @@ export default function ActionPlanDetailPanel({
 
   async function chiudiAP() {
     if (closing) return
-    if (!confirm(`Finalizzare questo Action Plan?\nLo stato diventerà "${statoChiusura}" e non sarà più modificabile finché non lo riapri.`)) return
     setClosing(true)
     try {
       await api.patch(`/action-plans/${plan._id}/stato`, { stato: statoChiusura })
