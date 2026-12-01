@@ -1,13 +1,64 @@
 import { createPortal } from 'react-dom'
 import { useState, useEffect, useRef } from 'react'
 import api from '../../services/api'
-import { Plus } from 'lucide-react'
+import { Plus, ChevronDown } from 'lucide-react'
 import { useAllConfigurations } from '../../hooks/useConfigurations'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ActionPlanDetailPanel from '../ActionPlanDetailPanel'
 import ActionPlanViews, { ActionPlanViewSwitch } from '../ActionPlanViews'
 
-export default function ActionPlanWidget({ filterReparto, filterStato, dashboardId, dashboardName, title = "Action Plan", meetingWidgetId, editMode = false }) {
+export function normalizeActionPlanStates(value) {
+  const values = Array.isArray(value) ? value : [value]
+  return [...new Set(values.filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))].sort()
+}
+
+function readMeetingStates(key) {
+  try {
+    const value = key ? JSON.parse(window.localStorage.getItem(key)) : null
+    return typeof value?.defaults === 'string' && Array.isArray(value.states)
+      ? { defaults: value.defaults, states: normalizeActionPlanStates(value.states) }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function filterMeetingPlans(plans, states) {
+  if (!states.length) return plans
+  const selected = new Set(states)
+  return plans.filter(plan => selected.has(plan.stato?.trim()))
+}
+
+export function ActionPlanStateChoices({ value, onChange, observed = [], label = 'Stati' }) {
+  const { configs } = useAllConfigurations()
+  const configured = normalizeActionPlanStates((configs.stato_ap || []).map(item => item?.label))
+  const choices = normalizeActionPlanStates([
+    ...(configured.length ? configured : ['Aperto', 'In Corso', 'Chiuso']),
+    ...observed,
+    ...value,
+  ])
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-sm font-medium">{label}</legend>
+      <div className="max-h-44 space-y-0.5 overflow-y-auto rounded-lg border border-gray-200 px-2 py-1">
+        {choices.map(stato => (
+          <label key={stato} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50">
+            <input type="checkbox" checked={value.includes(stato)} onChange={event => {
+              onChange(event.target.checked ? normalizeActionPlanStates([...value, stato]) : value.filter(item => item !== stato))
+            }} />
+            <span className="min-w-0 break-words">{stato}</span>
+          </label>
+        ))}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="text-gray-500">Nessuna spunta = tutti gli stati</span>
+        <button type="button" className="text-primary underline disabled:opacity-40" disabled={!value.length} onClick={() => onChange([])}>Mostra tutti</button>
+      </div>
+    </fieldset>
+  )
+}
+
+export default function ActionPlanWidget({ filterReparto, filterStato, filterStati, dashboardId, dashboardName, title = "Action Plan", meetingWidgetId, editMode = false }) {
   const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -24,6 +75,24 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
     try { return storageKey ? window.localStorage.getItem(storageKey) : null } catch { return null }
   })
   const reparto = (filtroMeeting ? repartoSalvato : null) ?? filterReparto ?? ''
+  const statiKey = filtroMeeting ? `lpw:meeting:action-plan:stati:${JSON.stringify([dashboardId, meetingWidgetId])}` : null
+  const statiPredefiniti = normalizeActionPlanStates(Array.isArray(filterStati) ? filterStati : filterStato)
+  const defaults = JSON.stringify(statiPredefiniti)
+  const [statiSalvati, setStatiSalvati] = useState(() => readMeetingStates(statiKey))
+  const statiSelezionati = statiSalvati?.defaults === defaults ? statiSalvati.states : statiPredefiniti
+  const statiDialog = useRef(null)
+
+  function scegliStati(states) {
+    const value = { defaults, states }
+    setStatiSalvati(value)
+    try { window.localStorage.setItem(statiKey, JSON.stringify(value)) } catch { return }
+  }
+
+  function usaStatiPredefiniti() {
+    setStatiSalvati(null)
+    try { window.localStorage.removeItem(statiKey) } catch { return }
+  }
+
   const [catalogo, setCatalogo] = useState([])
   const [catalogoErrore, setCatalogoErrore] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -59,7 +128,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
     const params = new URLSearchParams()
     if (dashboardId) params.append('dashboard_id', dashboardId)
     if (reparto) params.append('reparto', reparto)
-    if (filterStato) params.append('stato', filterStato)
+    if (!filtroMeeting && filterStato) params.append('stato', filterStato)
     api.get(`/action-plans/?${params.toString()}`).then(({ data }) => {
       if (request === sequence.current) setPlans(Array.isArray(data) ? data : [])
     }).catch(error => {
@@ -129,9 +198,10 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
   } : null
 
   // Statistiche
+  const visiblePlans = filtroMeeting ? filterMeetingPlans(plans, statiSelezionati) : plans
   const counts = {
-    totale: plans.length,
-    overdue: plans.filter(p => p.stato_visuale === 'In Ritardo').length,
+    totale: visiblePlans.length,
+    overdue: visiblePlans.filter(p => p.stato_visuale === 'In Ritardo').length,
   }
 
   return (
@@ -150,6 +220,22 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
         <div className={filtroMeeting ? 'widget-action-btn ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2' : 'flex shrink-0 items-center gap-2'} onMouseDown={(e) => e.stopPropagation()}>
           {filtroMeeting && (
               <>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => statiDialog.current?.showModal()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  Stati{statiSelezionati.length ? ` (${statiSelezionati.length})` : ''}
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                <dialog ref={statiDialog} aria-label="Filtro stati Action Plan" className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-xs overflow-auto rounded-xl bg-white p-3 text-gray-900 shadow-xl backdrop:bg-black/30">
+                  <ActionPlanStateChoices value={statiSelezionati} observed={plans.map(plan => plan.stato)} onChange={scegliStati} />
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                    {statiSalvati?.defaults === defaults && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={usaStatiPredefiniti}>Usa predefiniti</button>}
+                    <button type="button" className="rounded bg-primary px-2 py-1 text-xs text-white" onClick={() => statiDialog.current?.close()}>Chiudi</button>
+                  </div>
+                </dialog>
                 <select
                   aria-label="Filtra Action Plan per reparto"
                   value={reparto}
@@ -185,7 +271,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
             </div>
           ) : (
             <ActionPlanViews
-            plans={plans}
+            plans={visiblePlans}
             statiConfig={statiConfig}
             onSelectAP={setSelectedAP}
             onEditAP={(p) => { setEditingAP(p); setShowForm(true) }}
@@ -198,7 +284,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, dashboard
             viewMode={viewMode}
             hideViewSwitch
             compact={true}
-            emptyMessage={filtroMeeting && reparto ? 'Nessun Action Plan per questo reparto nel meeting' : 'Nessun action plan in questo meeting'}
+            emptyMessage={filtroMeeting && (reparto || statiSelezionati.length) ? 'Nessun Action Plan con i filtri selezionati' : 'Nessun action plan in questo meeting'}
             emptyAction={{
               label: '+ Crea il primo',
               onClick: () => { setEditingAP(null); setShowForm(true) }
