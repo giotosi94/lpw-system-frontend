@@ -273,6 +273,7 @@ const statiConfig = configs.stato_ap || []
                 }}
                 mode="single"
                 minSearchChars={2}
+                showRoleBadge={false}
                 placeholder="Digita almeno 2 caratteri"
               />
             </Field>
@@ -288,6 +289,7 @@ const statiConfig = configs.stato_ap || []
                   .map(item => ({ id: item.id, name: item.name })),
               })}
               mode="multi"
+              showRoleBadge={false}
               placeholder="Aggiungi persone..."
             />
           </Field>
