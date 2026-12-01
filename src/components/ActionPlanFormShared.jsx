@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import api from '../services/api'
 import { useAllConfigurations } from '../hooks/useConfigurations'
 import UserPicker from './UserPicker'
+import { useAuth } from '../context/AuthContext'
 
 // 5M hard-coded (Ishikawa) — non configurabile
 const QUINTA_M = [
@@ -14,6 +15,7 @@ const QUINTA_M = [
 ]
 
 export default function ActionPlanFormShared({ plan, onClose, onSaved, prefilledKaizen = null, prefilledParent = null, routeOptions = [], lockRouteSource = false, beforeSubmit = null }) {
+const { user } = useAuth()
 const [form, setForm] = useState({
   route_source: plan?.route_source || prefilledParent?.route_source || null,
   titolo: plan?.titolo || prefilledParent?.titolo || '',
@@ -21,6 +23,8 @@ const [form, setForm] = useState({
   stato: plan?.stato || '',
   categoria_perdita: plan?.categoria_perdita || plan?.tipo_perdita || '',
   quinta_m: plan?.quinta_m || '',
+  autore: plan ? (plan.autore || '') : (user?.full_name || user?.username || ''),
+  autore_id: plan ? (plan.autore_id || null) : (user?.id || null),
   responsabile: plan?.responsabile || '',
   responsabile_id: plan?.responsabile_id || null,
   partecipanti: Array.isArray(plan?.partecipanti) ? plan.partecipanti : [],
@@ -237,6 +241,27 @@ const statiConfig = configs.stato_ap || []
               </select>
             </Field>
           </div>
+
+          <Field label="Autore">
+            <UserPicker
+              value={
+                form.autore_id
+                  ? { id: form.autore_id, name: form.autore }
+                  : form.autore
+                    ? { id: `legacy-autore-${form.autore}`, name: form.autore }
+                    : null
+              }
+              onChange={(selected) => {
+                if (selected) {
+                  setForm({ ...form, autore_id: selected.id, autore: selected.name })
+                } else {
+                  setForm({ ...form, autore_id: null, autore: '' })
+                }
+              }}
+              mode="single"
+              placeholder="Cerca utente per nome, email..."
+            />
+          </Field>
 
           {/* Responsabile con UserPicker + fallback legacy */}
           <Field label="Responsabile">
