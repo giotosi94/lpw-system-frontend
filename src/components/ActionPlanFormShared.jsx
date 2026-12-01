@@ -23,8 +23,6 @@ const [form, setForm] = useState({
   stato: plan?.stato || '',
   categoria_perdita: plan?.categoria_perdita || plan?.tipo_perdita || '',
   quinta_m: plan?.quinta_m || '',
-  autore: plan ? (plan.autore || '') : (user?.full_name || user?.username || ''),
-  autore_id: plan ? (plan.autore_id || null) : (user?.id || null),
   responsabile: plan?.responsabile || '',
   responsabile_id: plan?.responsabile_id || null,
   partecipanti: Array.isArray(plan?.partecipanti) ? plan.partecipanti : [],
@@ -132,7 +130,11 @@ const [form, setForm] = useState({
       if (plan?._id) {
         res = await api.put(`/action-plans/${plan._id}`, payload)
       } else {
-        res = await api.post('/action-plans/', payload)
+        res = await api.post('/action-plans/', {
+          ...payload,
+          ...(autoreNome ? { autore: autoreNome } : {}),
+          ...(user?.id ? { autore_id: user.id } : {}),
+        })
 
         if (prefilledKaizen?.kaizen_id && res.data?._id) {
           try {
@@ -167,6 +169,7 @@ const [form, setForm] = useState({
 const statiConfig = configs.stato_ap || []
   const categoriePerditaConfig = configs.categorie_perdita || []
   const isEditingPlan = Boolean(plan?._id)
+  const autoreNome = isEditingPlan ? plan?.autore || '' : user?.full_name || user?.username || ''
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -242,48 +245,37 @@ const statiConfig = configs.stato_ap || []
             </Field>
           </div>
 
-          <Field label="Autore">
-            <UserPicker
-              value={
-                form.autore_id
-                  ? { id: form.autore_id, name: form.autore }
-                  : form.autore
-                    ? { id: `legacy-autore-${form.autore}`, name: form.autore }
-                    : null
-              }
-              onChange={(selected) => {
-                if (selected) {
-                  setForm({ ...form, autore_id: selected.id, autore: selected.name })
-                } else {
-                  setForm({ ...form, autore_id: null, autore: '' })
-                }
-              }}
-              mode="single"
-              placeholder="Cerca utente per nome, email..."
-            />
-          </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Autore">
+              <input
+                aria-label="Autore"
+                readOnly
+                value={autoreNome || 'Non disponibile'}
+                className="w-full rounded-lg border px-3 py-2.5 bg-gray-50 text-gray-700"
+              />
+            </Field>
 
-          {/* Responsabile con UserPicker + fallback legacy */}
-          <Field label="Responsabile">
-            <UserPicker
-              value={
-                form.responsabile_id
-                  ? { id: form.responsabile_id, name: form.responsabile }
-                  : form.responsabile
-                    ? { id: `legacy-${form.responsabile}`, name: form.responsabile }
-                    : null
-              }
-              onChange={(selected) => {
-                if (selected) {
-                  setForm({ ...form, responsabile_id: selected.id, responsabile: selected.name })
-                } else {
-                  setForm({ ...form, responsabile_id: null, responsabile: '' })
+            <Field label="Responsabile">
+              <UserPicker
+                value={
+                  form.responsabile_id
+                    ? { id: form.responsabile_id, name: form.responsabile }
+                    : form.responsabile
+                      ? { id: `legacy-${form.responsabile}`, name: form.responsabile }
+                      : null
                 }
-              }}
-              mode="single"
-              placeholder="Cerca utente per nome, email..."
-            />
-          </Field>
+                onChange={(selected) => {
+                  if (selected) {
+                    setForm({ ...form, responsabile_id: selected.id, responsabile: selected.name })
+                  } else {
+                    setForm({ ...form, responsabile_id: null, responsabile: '' })
+                  }
+                }}
+                mode="single"
+                placeholder="Cerca utente per nome, email..."
+              />
+            </Field>
+          </div>
 
           <Field label="Partecipanti">
             <UserPicker
