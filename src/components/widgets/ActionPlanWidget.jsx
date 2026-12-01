@@ -201,7 +201,6 @@ export default function ActionPlanWidget({ filterReparto, filterStato, filterSta
   const visiblePlans = filtroMeeting ? filterMeetingPlans(plans, statiSelezionati) : plans
   const counts = {
     totale: visiblePlans.length,
-    overdue: visiblePlans.filter(p => p.stato_visuale === 'In Ritardo').length,
   }
 
   return (
@@ -211,11 +210,6 @@ export default function ActionPlanWidget({ filterReparto, filterStato, filterSta
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <h3 className="font-bold text-gray-800 text-sm truncate">{title}</h3>
           {(!filtroMeeting || (!loading && !loadError)) && <span className="text-xs text-gray-500">({counts.totale})</span>}
-          {(!filtroMeeting || (!loading && !loadError)) && counts.overdue > 0 && (
-            <span className="text-xs bg-red-100 text-red-700 px-1.5 rounded font-bold">
-              {counts.overdue} in ritardo
-            </span>
-          )}
         </div>
         <div className={filtroMeeting ? 'widget-action-btn ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2' : 'flex shrink-0 items-center gap-2'} onMouseDown={(e) => e.stopPropagation()}>
           {filtroMeeting && (
