@@ -199,9 +199,6 @@ export default function ActionPlanWidget({ filterReparto, filterStato, filterSta
 
   // Statistiche
   const visiblePlans = filtroMeeting ? filterMeetingPlans(plans, statiSelezionati) : plans
-  const counts = {
-    totale: visiblePlans.length,
-  }
 
   return (
     <div className="bg-white rounded-xl shadow p-3 h-full flex flex-col overflow-hidden">
@@ -209,7 +206,6 @@ export default function ActionPlanWidget({ filterReparto, filterStato, filterSta
       <div className={`flex justify-between items-center gap-2 mb-2 border-b pb-2 ${filtroMeeting ? 'flex-wrap' : ''} ${filtroMeeting && editMode ? 'pr-14' : ''}`}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <h3 className="font-bold text-gray-800 text-sm truncate">{title}</h3>
-          {(!filtroMeeting || (!loading && !loadError)) && <span className="text-xs text-gray-500">({counts.totale})</span>}
         </div>
         <div className={filtroMeeting ? 'widget-action-btn ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2' : 'flex shrink-0 items-center gap-2'} onMouseDown={(e) => e.stopPropagation()}>
           {filtroMeeting && (
