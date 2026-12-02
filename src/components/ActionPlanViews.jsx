@@ -34,6 +34,20 @@ export function isActionPlanOverdue(ap, states = []) {
   return due < today
 }
 
+function deadlineText(ap, states = [], today = new Date()) {
+  if (isAPLocked(ap, states) || ['Annullato', 'Completed', 'Closed'].includes(ap.stato) || !ap.data_scadenza) return null
+  const due = new Date(ap.data_scadenza)
+  if (Number.isNaN(due.getTime())) return null
+  const day = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+  const days = day(due) - day(today)
+  const count = Math.abs(days)
+  return {
+    label: days === 0 ? 'Oggi' : `${days < 0 ? 'Da' : 'Tra'} ${count} ${count === 1 ? 'giorno' : 'giorni'}`,
+    date: due.toLocaleDateString('it-IT'),
+    color: days < 0 ? 'text-red-600 font-semibold' : days === 0 ? 'text-gray-800 font-semibold' : 'text-gray-700',
+  }
+}
+
 function CollegatoBadge({ ap }) {
   const origin = getActionPlanOrigin(ap)
   const labels = { kaizen: 'Kaizen', dashboard: 'Meeting', pillar: 'Pilastro', segnalazione: 'Segnalazione', manuale: 'Non collegato', other: 'Altro' }
@@ -201,7 +215,7 @@ function ListView({
         </thead>
         <tbody>
           {plans.map(ap => {
-            const isOverdue = isActionPlanOverdue(ap, statiConfig)
+            const deadline = deadlineText(ap, statiConfig)
             const isCancelled = ap.is_cancelled
             const locked = isAPLocked(ap, statiConfig)
             return (
@@ -224,10 +238,10 @@ function ListView({
                   })()}
                 </td>
                 <td data-label="Scadenza" className="px-3 py-2 text-xs">
-                  {ap.data_scadenza ? (
-                    <div className={isOverdue ? 'text-red-600 font-bold' : 'text-gray-700'}>
-                      {new Date(ap.data_scadenza).toLocaleDateString('it-IT')}
-                    </div>
+                  {deadline ? (
+                    <span className={`whitespace-nowrap ${deadline.color}`} title={`Scadenza: ${deadline.date}`}>
+                      {deadline.label}
+                    </span>
                   ) : '—'}
                 </td>
                 {showStepGant && (
@@ -281,8 +295,7 @@ function CalendarView({ plans, onSelectAP }) {
     const scadenza = new Date(ap.data_scadenza)
     scadenza.setHours(0, 0, 0, 0)
     if (scadenza < oggi) {
-      const giorniRitardo = Math.floor((oggi - scadenza) / (1000 * 60 * 60 * 24))
-      scaduti.push({ ...ap, _giorniRitardo: giorniRitardo })
+      scaduti.push(ap)
     } else if (scadenza.getTime() === oggi.getTime()) {
       oggiAPs.push(ap)
     } else if (Number.isNaN(scadenza.getTime())) {
@@ -345,6 +358,7 @@ function CalendarView({ plans, onSelectAP }) {
 }
 
 function CalendarCard({ ap, onClick, compact }) {
+  const deadline = deadlineText(ap)
   return (
     <div
       onClick={onClick}
@@ -361,14 +375,10 @@ function CalendarCard({ ap, onClick, compact }) {
       {ap.responsabile && (
         <div className="pt-2 border-t mt-2 text-xs text-gray-700 truncate" title={ap.responsabile}>{ap.responsabile}</div>
       )}
-      {ap.data_scadenza && (
-        <div className="mt-2 pt-2 border-t flex items-center justify-between text-xs">
-          <span className="text-gray-500">{new Date(ap.data_scadenza).toLocaleDateString('it-IT')}</span>
-          {ap._giorniRitardo && ap._giorniRitardo > 0 && (
-            <span className="text-red-600 font-bold">
-              Da {ap._giorniRitardo} {ap._giorniRitardo === 1 ? 'giorno' : 'giorni'}
-            </span>
-          )}
+      {deadline && (
+        <div className="mt-2 pt-2 border-t flex items-center justify-between gap-2 text-xs">
+          <span className="text-gray-500">{deadline.date}</span>
+          <span className={`whitespace-nowrap ${deadline.color}`}>{deadline.label}</span>
         </div>
       )}
     </div>
