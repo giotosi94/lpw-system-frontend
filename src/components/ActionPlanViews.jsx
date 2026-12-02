@@ -201,7 +201,7 @@ function ListView({
 }) {
   return (
     <div className={`bg-white rounded-xl shadow overflow-hidden ${readOnly ? 'ap-home-readonly' : ''}`}>
-      <table className="w-full text-sm">
+      <table className="w-full table-fixed text-sm">
         <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
           <tr>
             <th className="px-3 py-2 text-left w-20">Numero</th>
@@ -225,8 +225,8 @@ function ListView({
                 onClick={() => onSelectAP?.(ap)}
               >
                 <td data-label="Numero" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline">{ap.numero}</td>
-                <td data-label="Titolo" className="px-3 py-2">
-                  <button type="button" className="font-medium text-left break-words hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
+                <td data-label="Titolo" className="px-3 py-2 min-w-0">
+                  <button type="button" title={ap.titolo} className="block w-full truncate font-medium text-left hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
                 </td>
                 <td data-label="Responsabile" className="px-3 py-2">
                   <Avatar name={ap.responsabile} />
@@ -363,7 +363,7 @@ function CalendarCard({ ap, onClick, compact }) {
       <div className="flex justify-between items-start mb-1">
         <span className="font-mono text-xs text-primary font-bold">{ap.numero}</span>
       </div>
-      <div className="font-medium text-sm mb-2 line-clamp-2">{ap.titolo}</div>
+      <div className="font-medium text-sm mb-2 line-clamp-2 [overflow-wrap:anywhere]" title={ap.titolo}>{ap.titolo}</div>
       {ap.tipo && <div className="text-xs text-gray-600 mb-2 truncate" title={ap.tipo}>{ap.tipo}</div>}
       {ap.responsabile && (
         <div className="pt-2 border-t mt-2 text-xs text-gray-700 truncate" title={ap.responsabile}>{ap.responsabile}</div>
