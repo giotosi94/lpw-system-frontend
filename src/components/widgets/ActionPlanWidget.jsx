@@ -278,7 +278,7 @@ export default function ActionPlanWidget({ filterReparto, filterStato, filterSta
             viewMode={viewMode}
             hideViewSwitch
             compact={true}
-            emptyMessage={filtroMeeting && (reparto || statiSelezionati.length) ? 'Nessun Action Plan con i filtri selezionati' : 'Nessun action plan in questo meeting'}
+            emptyMessage={filtroMeeting && (reparto || statiSelezionati.length) ? null : 'Nessun action plan in questo meeting'}
             emptyAction={{
               label: '+ Crea il primo',
               onClick: () => { setEditingAP(null); setShowForm(true) }
