@@ -148,7 +148,7 @@ export default function ActionPlanViews({
   if (plans.length === 0) {
     return (
       <div className="py-8 text-center">
-        <p className="text-sm text-gray-500 mb-2">{emptyMessage}</p>
+        {emptyMessage && <p className="text-sm text-gray-500 mb-2">{emptyMessage}</p>}
         {emptyAction && (
           <button onClick={emptyAction.onClick} className="text-primary hover:underline text-sm">
             {emptyAction.label}
@@ -204,10 +204,10 @@ function ListView({
       <table className="w-full text-sm">
         <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
           <tr>
-            <th className="px-3 py-2 text-left w-24">Numero</th>
+            <th className="px-3 py-2 text-left w-20">Numero</th>
             <th className="px-3 py-2 text-left">Titolo</th>
-            <th className="px-3 py-2 text-left w-44">Responsabile</th>
-            <th className="px-3 py-2 text-left w-32">Stato</th>
+            <th className="px-3 py-2 text-left w-32">Responsabile</th>
+            <th className="px-2 py-2 text-left w-20">Stato</th>
             <th className="px-3 py-2 text-left w-28">Scadenza</th>
             {showStepGant && <th className="px-3 py-2 text-left w-48">Step Gant</th>}
             {showCollegato && <th className="px-3 py-2 text-left w-32">Collegato a</th>}
@@ -231,7 +231,7 @@ function ListView({
                 <td data-label="Responsabile" className="px-3 py-2">
                   <Avatar name={ap.responsabile} />
                 </td>
-                <td data-label="Stato" className="px-3 py-2">
+                <td data-label="Stato" className="px-2 py-2">
                   {(() => {
                     const statoStyle = getStatoStyle(ap.stato, statiConfig)
                     return <span className={`inline-block text-xs px-2 py-1 rounded whitespace-nowrap ${statoStyle.className}`} style={statoStyle.style}>{ap.stato || 'Non definito'}</span>
@@ -330,11 +330,7 @@ function CalendarView({ plans, onSelectAP }) {
               <span className="bg-white bg-opacity-70 px-2 py-0.5 rounded-full text-xs font-bold">{col.plans.length}</span>
             </div>
             <div className="flex-1 p-2 space-y-2 overflow-y-auto" style={{ minHeight: '300px', maxHeight: '70vh' }}>
-              {col.plans.length === 0 ? (
-                <div className="text-center text-xs text-gray-400 py-8 italic">Nessun AP</div>
-              ) : (
-                col.plans.map(ap => <CalendarCard key={ap._id} ap={ap} onClick={() => onSelectAP?.(ap)} />)
-              )}
+              {col.plans.map(ap => <CalendarCard key={ap._id} ap={ap} onClick={() => onSelectAP?.(ap)} />)}
             </div>
           </div>
         ))}
