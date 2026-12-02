@@ -369,15 +369,11 @@ function CalendarCard({ ap, onClick, compact }) {
       </div>
       <div className="font-medium text-sm mb-2 line-clamp-2">{ap.titolo}</div>
       {ap.tipo && <div className="text-xs text-gray-600 mb-2 truncate" title={ap.tipo}>{ap.tipo}</div>}
-      {ap.parent_type && ap.parent_type !== 'standalone' && (
-        <div className="mb-2"><CollegatoBadge ap={ap} /></div>
-      )}
       {ap.responsabile && (
         <div className="pt-2 border-t mt-2 text-xs text-gray-700 truncate" title={ap.responsabile}>{ap.responsabile}</div>
       )}
       {deadline && (
-        <div className="mt-2 pt-2 border-t flex items-center justify-between gap-2 text-xs">
-          <span className="text-gray-500">{deadline.date}</span>
+        <div className="mt-2 pt-2 border-t flex items-center justify-end gap-2 text-xs">
           <span className={`whitespace-nowrap ${deadline.color}`}>{deadline.label}</span>
         </div>
       )}
