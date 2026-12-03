@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
 import { clearDevice, getDeviceToken, nfcSupported, startNfcScan } from '../services/badgeReader'
+import BadgeClaimForm from '../components/BadgeClaimForm'
 import lpwSystemLogo from '../assets/lpw-system-logo.png'
+
+const BADGE_NOT_LINKED = 'Badge non associato'
 
 export default function LoginPage() {
   const [upn, setUpn] = useState('')
@@ -16,13 +19,15 @@ export default function LoginPage() {
   const [badgeCode, setBadgeCode] = useState('')
   const [badgeMessage, setBadgeMessage] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [claimUid, setClaimUid] = useState(null)
+  const claimActive = useRef(false)
   const stopScan = useRef(null)
   const lastRead = useRef({ uid: '', at: 0 })
   const badgeBusy = useRef(false)
 
   const badgeLogin = async uid => {
     const now = Date.now()
-    if (badgeBusy.current) return
+    if (badgeBusy.current || claimActive.current) return
     if (lastRead.current.uid === uid && now - lastRead.current.at < 2000) return
     lastRead.current = { uid, at: now }
     badgeBusy.current = true
@@ -32,16 +37,27 @@ export default function LoginPage() {
       setSession(res.data)
       navigate('/')
     } catch (err) {
+      const detail = err.response?.data?.detail
+      if (err.response?.status === 401 && detail === BADGE_NOT_LINKED) {
+        claimActive.current = true
+        setClaimUid(uid)
+        return
+      }
       if (err.response?.status === 403) {
         clearDevice()
         setDeviceTokenState(null)
         setScanning(false)
       }
-      const detail = err.response?.data?.detail
       setError(typeof detail === 'string' ? detail : 'Badge non riconosciuto')
     } finally {
       badgeBusy.current = false
     }
+  }
+
+  const closeClaim = () => {
+    claimActive.current = false
+    setClaimUid(null)
+    setError('')
   }
 
   const startScan = async () => {
@@ -113,81 +129,96 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm">
-              {error}
-            </div>
-          )}
-
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Utente aziendale
-            </label>
-            <input
-              type="text"
-              value={upn}
-              onChange={event => setUpn(event.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="nome.cognome@lindt.com"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-            />
-          </div>
-
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Password Windows
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={event => setPassword(event.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="••••••••"
-              autoComplete="current-password"
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-primary text-white py-3 rounded-lg font-medium hover:bg-primary-light transition-colors disabled:opacity-50"
-          >
-            {loading ? 'Accesso...' : 'Accedi'}
-          </button>
-        </form>
-        {deviceToken && (
-          <div className="mt-6 pt-5 border-t border-gray-200">
-            <h2 className="text-sm font-medium text-gray-700 mb-2">Accesso con badge</h2>
-            <form onSubmit={handleBadgeSubmit} className="space-y-2">
-              <input
-                type="text"
-                value={badgeCode}
-                onChange={event => setBadgeCode(event.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
-                placeholder="Passa il badge sul lettore"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-label="Codice badge"
-              />
-              {nfcSupported() && (
-                <button
-                  type="button"
-                  onClick={startScan}
-                  disabled={scanning}
-                  className="w-full border border-primary text-primary py-2 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
-                >
-                  {scanning ? 'In attesa del badge...' : 'Attiva lettura badge'}
-                </button>
+        {claimUid ? (
+          <BadgeClaimForm
+            uid={claimUid}
+            onAuthenticated={data => {
+              claimActive.current = false
+              setSession(data)
+              navigate('/')
+            }}
+            onCancel={closeClaim}
+          />
+        ) : (
+          <>
+            <form onSubmit={handleSubmit}>
+              {error && (
+                <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm">
+                  {error}
+                </div>
               )}
-              {badgeMessage && <p className="text-xs text-gray-500">{badgeMessage}</p>}
+
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Utente aziendale
+                </label>
+                <input
+                  type="text"
+                  value={upn}
+                  onChange={event => setUpn(event.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="nome.cognome@lindt.com"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                />
+              </div>
+
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Password Windows
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-primary text-white py-3 rounded-lg font-medium hover:bg-primary-light transition-colors disabled:opacity-50"
+              >
+                {loading ? 'Accesso...' : 'Accedi'}
+              </button>
             </form>
-          </div>
+
+            {deviceToken && (
+              <div className="mt-6 pt-5 border-t border-gray-200">
+                <h2 className="text-sm font-medium text-gray-700 mb-2">Accesso con badge</h2>
+                <form onSubmit={handleBadgeSubmit} className="space-y-2">
+                  <input
+                    type="text"
+                    value={badgeCode}
+                    onChange={event => setBadgeCode(event.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+                    placeholder="Passa il badge sul lettore"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-label="Codice badge"
+                  />
+                  {nfcSupported() && (
+                    <button
+                      type="button"
+                      onClick={startScan}
+                      disabled={scanning}
+                      className="w-full border border-primary text-primary py-2 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
+                    >
+                      {scanning ? 'In attesa del badge...' : 'Attiva lettura badge'}
+                    </button>
+                  )}
+                  {badgeMessage && <p className="text-xs text-gray-500">{badgeMessage}</p>}
+                </form>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
