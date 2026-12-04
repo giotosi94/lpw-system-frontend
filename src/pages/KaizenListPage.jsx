@@ -12,6 +12,7 @@ const TIPOLOGIE_KAIZEN = [
   { value: 'Quick', label: 'Quick Kaizen', desc: 'Risoluzione rapida (1-3 giorni)' },
   { value: 'Standard', label: 'Standard Kaizen', desc: 'Progetto strutturato (1-4 settimane)' },
   { value: 'Major', label: 'Major Kaizen', desc: 'Iniziativa Pillar (1-3 mesi)' },
+  { value: 'Progetto', label: 'Progetto', desc: 'Più filoni, struttura libera (oltre 3 mesi)' },
 ]
 
 const INITIAL_KAIZEN = {
@@ -354,7 +355,8 @@ const { pillars } = usePillars()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const { canViewKaizenType } = usePagePermissions()
-  const tipologieConsentite = TIPOLOGIE_KAIZEN.filter(item => canViewKaizenType(item.value))
+  const tipoVisibile = tipo => canViewKaizenType(tipo === 'Progetto' ? 'Standard' : tipo)
+  const tipologieConsentite = TIPOLOGIE_KAIZEN.filter(item => tipoVisibile(item.value))
 
   useEffect(() => {
     if (!showModal || tipologieConsentite.length === 0) return
@@ -616,7 +618,7 @@ const majorKaizens =
   const createKaizen = async () => {
     if (!newKaizen.titolo.trim()) return alert('Inserisci un titolo')
     if (!newKaizen.tipo) return alert('Seleziona una tipologia Kaizen')
-    if (!canViewKaizenType(newKaizen.tipo)) return alert('Tipologia Kaizen non abilitata per il tuo ruolo')
+    if (!tipoVisibile(newKaizen.tipo)) return alert('Tipologia Kaizen non abilitata per il tuo ruolo')
 
     if (newKaizen.tipo === 'Major') {
   if (!newKaizen.route_id) return alert('Seleziona una tipologia di progetto (Route)')
@@ -686,7 +688,7 @@ const majorKaizens =
       const payload = {
         ...formClean,
         livello: newKaizen.tipo,
-        tipo: `${newKaizen.tipo} Kaizen`,
+        tipo: newKaizen.tipo === 'Progetto' ? 'Progetto' : `${newKaizen.tipo} Kaizen`,
         creatore_id: user?.id || null,
         creatore_nome: user?.full_name || user?.username || 'Default User',
         team_leader_id,
@@ -759,7 +761,7 @@ const majorKaizens =
           ? 'Major'
           : k.livello ||
             (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
-      if (!canViewKaizenType(tipoConsentito)) return false
+      if (!canViewKaizenType(tipoConsentito === 'Progetto' ? 'Standard' : tipoConsentito)) return false
       // Search
       const matchSearch = !filters.search ||
         k.titolo?.toLowerCase().includes(filters.search.toLowerCase()) ||
@@ -1068,27 +1070,18 @@ const majorKaizens =
                 <label className="block text-sm font-medium mb-1">
                   Tipologia Kaizen <span className="text-red-500">*</span>
                 </label>
-                <div className={`grid gap-2 ${tipologieConsentite.length === 3 ? 'grid-cols-3' : tipologieConsentite.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                <select
+                  value={newKaizen.tipo}
+                  onChange={(e) => setNewKaizen({ ...newKaizen, tipo: e.target.value, route_id: '' })}
+                  className="w-full border rounded-lg px-3 py-2"
+                >
                   {tipologieConsentite.map(t => (
-                    <button
-                      key={t.value}
-                      type="button"
-                      onClick={() => setNewKaizen({ ...newKaizen, tipo: t.value })}
-                      className={`border-2 rounded-lg p-3 text-center transition-all ${
-                        newKaizen.tipo === t.value
-                          ? 'border-primary bg-blue-50 shadow-sm'
-                          : 'border-gray-200 hover:border-gray-400'
-                      }`}
-                    >
-                      <div className={`font-bold text-sm ${
-                        newKaizen.tipo === t.value ? 'text-primary' : 'text-gray-700'
-                      }`}>
-                        {t.value}
-                      </div>
-                      <div className="text-[10px] text-gray-500 mt-1">{t.desc}</div>
-                    </button>
+                    <option key={t.value} value={t.value}>{t.label}</option>
                   ))}
-                </div>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  {tipologieConsentite.find(t => t.value === newKaizen.tipo)?.desc}
+                </p>
               </div>
 
               {newKaizen.tipo === 'Major' && routeError && (
