@@ -116,10 +116,14 @@ export default function HomePage() {
   }
 
   const baseActionPlans = isOperator ? myAreaActionPlans : myActionPlans
+  const progettoIds = new Set(kaizens.filter(k => k.livello === 'Progetto' || k.tipo === 'Progetto').map(k => String(k._id)))
+  const isFromProgetto = ap => progettoIds.has(String(ap.kaizen_id || '')) || progettoIds.has(String(ap.parent_id || '')) || (ap.links || []).some(link => link.entity_type === 'kaizen' && progettoIds.has(String(link.entity_id)))
 
   const targetActionPlans = baseActionPlans.filter(ap => {
     if (isAPLocked(ap, statiConfig) || ['chiuso', 'closed', 'completed', 'annullato', 'cancelled', 'canceled', 'done'].includes(String(ap.stato || '').trim().toLowerCase())) return false
-    return !origins.length || origins.includes(getActionPlanOrigin(ap))
+    if (!origins.length) return true
+    if (origins.includes(getActionPlanOrigin(ap))) return true
+    return origins.includes('kaizen') && isFromProgetto(ap)
   }).sort((a, b) => (Date.parse(a.data_scadenza) || Number.MAX_SAFE_INTEGER) - (Date.parse(b.data_scadenza) || Number.MAX_SAFE_INTEGER))
   const overduePlans = targetActionPlans.filter(ap => isActionPlanOverdue(ap, statiConfig))
   const upcomingPlans = targetActionPlans.filter(ap => !isActionPlanOverdue(ap, statiConfig) && Number.isFinite(Date.parse(ap.data_scadenza)))
