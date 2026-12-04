@@ -45,7 +45,6 @@ export function leggiProgetto(kaizen) {
   return {
     obiettivo: testo(dati.obiettivo),
     prossima_decisione: testo(dati.prossima_decisione),
-    orizzonte: testo(dati.orizzonte),
     decisioni: Array.isArray(dati.decisioni) ? dati.decisioni : [],
   }
 }
@@ -137,15 +136,32 @@ function Sezione({ titolo, riepilogo, apertaDefault = true, children }) {
 }
 
 function CardTesto({ titolo, valore, onChange }) {
+  const [modifica, setModifica] = useState(false)
   return (
     <div className="min-w-0 rounded-xl border bg-white p-3 shadow-sm">
-      <label className="mb-1 block text-xs font-bold uppercase text-primary">{titolo}</label>
-      <textarea
-        value={valore}
-        onChange={(e) => onChange(e.target.value)}
-        rows={3}
-        className="w-full resize-none rounded-lg border px-3 py-2 text-sm"
-      />
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <span className="block text-xs font-bold uppercase text-primary">{titolo}</span>
+        <button
+          type="button"
+          onClick={() => setModifica(prec => !prec)}
+          aria-pressed={modifica}
+          className="text-xs text-gray-500 underline hover:text-primary"
+        >
+          {modifica ? 'Fine modifica' : 'Modifica'}
+        </button>
+      </div>
+      {modifica ? (
+        <textarea
+          autoFocus
+          value={valore}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label={titolo}
+          rows={8}
+          className="w-full resize-y rounded-lg border px-3 py-2 text-sm"
+        />
+      ) : (
+        <div className="min-h-[2.5rem] whitespace-pre-wrap break-words text-sm text-gray-800">{valore}</div>
+      )}
     </div>
   )
 }
@@ -396,7 +412,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const { user } = useAuth()
   const { configs } = useAllConfigurations()
   const statiConfig = configs?.stato_ap || []
-  const { obiettivo, prossima_decisione: prossimaDecisione, orizzonte, decisioni } = leggiProgetto(kaizen)
+  const { obiettivo, prossima_decisione: prossimaDecisione, decisioni } = leggiProgetto(kaizen)
 
   const [vista, setVista] = useState('tabella')
   const [plans, setPlans] = useState([])
@@ -571,20 +587,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-white px-4 py-2 text-sm shadow-sm">
-        <span className="text-gray-600">
-          <span className="font-semibold text-gray-800">Coordinatore:</span> {kaizen?.team_leader_nome || 'Non assegnato'}
-        </span>
-        <label className="flex min-w-0 items-center gap-2 text-gray-600">
-          <span className="font-semibold text-gray-800">Orizzonte:</span>
-          <input
-            value={orizzonte}
-            onChange={(e) => scrivi({ orizzonte: e.target.value })}
-            className="min-w-[10rem] rounded border border-transparent px-1 py-0.5 text-sm hover:border-gray-300 focus:border-primary"
-          />
-        </label>
-      </div>
-
       <Sezione titolo="Team e anagrafica" apertaDefault={false}>{anagrafica}</Sezione>
 
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
