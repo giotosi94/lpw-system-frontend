@@ -1,21 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { ChevronDown, X, Search, User as UserIcon } from 'lucide-react'
+import { ChevronDown, X, Search } from 'lucide-react'
 import api from '../services/api'
 
-/**
- * UserPicker — componente riusabile per selezionare utenti dal database.
- *
- * Props:
- *   value          — Single mode: { id, name } oppure null
- *                    Multi mode: array di { id, name }
- *   onChange(val)  — Callback con nuovo valore
- *   mode           — "single" (default) | "multi"
- *   roles          — Array di ruoli ammessi per filtrare (es. ["office","manager"])
- *                    Default: tutti
- *   placeholder    — Testo placeholder
- *   disabled       — bool
- *   required       — bool (solo per validazione del form)
- */
 export default function UserPicker({
   value,
   onChange,
@@ -24,7 +10,7 @@ export default function UserPicker({
   placeholder = 'Cerca utente...',
   disabled = false,
   required = false,
-  minSearchChars = 0,
+  minSearchChars = 1,
   showRoleBadge = true,
 }) {
   const [users, setUsers] = useState([])
@@ -35,12 +21,10 @@ export default function UserPicker({
   const wrapperRef = useRef(null)
   const inputRef = useRef(null)
 
-  // Carica utenti una sola volta
   useEffect(() => {
     loadUsers()
   }, [])
 
-  // Click fuori → chiudi dropdown
   useEffect(() => {
     function handleClickOutside(e) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
@@ -64,7 +48,6 @@ export default function UserPicker({
     }
   }
 
-  // Filtri: ruolo + ricerca testuale
   const filteredUsers = useMemo(() => {
     let list = users
     if (roles && roles.length > 0) {
@@ -79,12 +62,11 @@ export default function UserPicker({
         u.job_title?.toLowerCase().includes(s)
       )
     }
-    // Escludi utenti già selezionati (solo in modalità multi)
     if (mode === 'multi' && Array.isArray(value)) {
       const selectedIds = new Set(value.map(v => v.id))
       list = list.filter(u => !selectedIds.has(u.id))
     }
-    return list.slice(0, 20) // max 20 risultati per performance
+    return list.slice(0, 20)
   }, [users, search, roles, mode, value])
 
   function selectUser(user) {
@@ -94,13 +76,11 @@ export default function UserPicker({
       setOpen(false)
       setSearch('')
     } else {
-      // Multi: aggiungi alla lista (se non già presente)
       const current = Array.isArray(value) ? value : []
       if (!current.find(v => v.id === selected.id)) {
         onChange([...current, selected])
       }
       setSearch('')
-      // mantieni dropdown aperto per selezioni multiple consecutive
       inputRef.current?.focus()
     }
   }
@@ -122,12 +102,10 @@ export default function UserPicker({
     }
   }
 
-  // Render single mode
   if (mode === 'single') {
     return (
       <div ref={wrapperRef} className="relative">
         {value ? (
-          // Utente selezionato → mostra avatar + nome con X per rimuovere
           <div className="flex items-center gap-2 border rounded-lg px-3 py-2 bg-blue-50 border-blue-200">
             <UserAvatarMini name={value.name} />
             <span className="flex-1 text-sm font-medium">{value.name}</span>
@@ -143,7 +121,6 @@ export default function UserPicker({
             )}
           </div>
         ) : (
-          // Nessun utente → mostra search input
           <div className="relative">
             <Search size={14} className="absolute left-3 top-3 text-gray-400" />
             <input
@@ -161,7 +138,6 @@ export default function UserPicker({
           </div>
         )}
 
-        {/* Dropdown */}
         {open && !disabled && !value && meetsSearchMinimum && (
           <Dropdown
             loading={loading}
@@ -175,10 +151,8 @@ export default function UserPicker({
     )
   }
 
-  // Render multi mode
   return (
     <div ref={wrapperRef} className="relative">
-      {/* Box utenti selezionati + input search */}
       <div className="border rounded-lg px-2 py-1.5 min-h-[42px] flex flex-wrap gap-1 items-center bg-white">
         {Array.isArray(value) && value.map(u => (
           <span
@@ -199,7 +173,6 @@ export default function UserPicker({
           </span>
         ))}
 
-        {/* Input search */}
         <div className="flex-1 min-w-[120px] flex items-center">
           <input
             ref={inputRef}
@@ -225,7 +198,6 @@ export default function UserPicker({
         )}
       </div>
 
-      {/* Dropdown */}
       {open && !disabled && meetsSearchMinimum && (
         <Dropdown
           loading={loading}
@@ -239,9 +211,6 @@ export default function UserPicker({
   )
 }
 
-// ──────────────────────────────────────────
-// DROPDOWN INTERNO
-// ──────────────────────────────────────────
 function Dropdown({ loading, users, onSelect, search, showRoleBadge }) {
   if (loading) {
     return (
@@ -280,9 +249,6 @@ function Dropdown({ loading, users, onSelect, search, showRoleBadge }) {
   )
 }
 
-// ──────────────────────────────────────────
-// HELPER COMPONENTS
-// ──────────────────────────────────────────
 function UserAvatarMini({ name, size = 24 }) {
   if (!name) return null
   const initials = name.split(' ').map(s => s[0]).slice(0, 2).join('').toUpperCase()
