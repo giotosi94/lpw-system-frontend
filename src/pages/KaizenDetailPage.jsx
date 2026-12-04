@@ -22,6 +22,7 @@ import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard'
 import { useAuth } from '../context/AuthContext'
 import { usePagePermissions } from '../context/pagePermissions'
 import ParetoChart from '../components/pillar/ParetoChart'
+import WasteReworkPareto from '../components/kaizen/WasteReworkPareto'
 
 
 function macchineDiLinea(linea) {
@@ -784,6 +785,8 @@ locked={isLocked}
             <LossPareto
               value={kaizen.loss_pareto?.items || []}
               onChange={(items) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, items } }))}
+              config={kaizen.loss_pareto?.waste_config}
+              onConfigChange={(waste_config) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, waste_config } }))}
             />
           </div>
         </div>
@@ -2361,7 +2364,34 @@ function CountermeasureLadderTab({ kaizen }) {
 // ----------------------------------------------------------
 // LOSS PARETO - grafico delle perdite (Standard Kaizen step 2)
 // ----------------------------------------------------------
-function LossPareto({ value = [], onChange }) {
+function LossPareto({ value = [], onChange, config, onConfigChange }) {
+  const [mode, setMode] = useState(config ? 'waste' : 'manuale')
+  const modes = [
+    { id: 'manuale', label: 'Inserimento manuale' },
+    { id: 'waste', label: 'Da Waste & Rework' },
+  ]
+  return (
+    <div className="space-y-4">
+      <div className="inline-flex rounded-lg border bg-white p-0.5 text-sm" role="group" aria-label="Origine dei dati del Pareto">
+        {modes.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={mode === item.id}
+            onClick={() => setMode(item.id)}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium ${mode === item.id ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {mode === 'waste'
+        ? <WasteReworkPareto items={value} config={config} onApply={onChange} onConfigChange={onConfigChange} />
+        : <LossParetoManuale value={value} onChange={onChange} />}
+    </div>
+  )
+}
+function LossParetoManuale({ value = [], onChange }) {
   const [label, setLabel] = useState('')
   const [val, setVal] = useState('')
 
