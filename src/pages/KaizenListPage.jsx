@@ -355,7 +355,7 @@ const { pillars } = usePillars()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const { canViewKaizenType } = usePagePermissions()
-  const tipoVisibile = tipo => canViewKaizenType(tipo === 'Progetto' ? 'Standard' : tipo)
+  const tipoVisibile = tipo => canViewKaizenType(tipo)
   const tipologieConsentite = TIPOLOGIE_KAIZEN.filter(item => tipoVisibile(item.value))
 
   useEffect(() => {
@@ -761,7 +761,7 @@ const majorKaizens =
           ? 'Major'
           : k.livello ||
             (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
-      if (!canViewKaizenType(tipoConsentito === 'Progetto' ? 'Standard' : tipoConsentito)) return false
+      if (!canViewKaizenType(tipoConsentito)) return false
       // Search
       const matchSearch = !filters.search ||
         k.titolo?.toLowerCase().includes(filters.search.toLowerCase()) ||
