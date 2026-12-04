@@ -4,7 +4,7 @@ import { loadPagePermissions, setPagePermissions } from '../context/pagePermissi
 import { clearDevice, getDeviceId, nfcSupported, setDevice, startNfcScan } from '../services/badgeReader'
 import {
   Users, Plus, Edit2, Trash2, Search, X, Save,
-  Briefcase, Factory, MapPin, Mail, RefreshCw, CreditCard, Tablet
+  Briefcase, Factory, MapPin, Mail, RefreshCw, CreditCard, Tablet, ChevronDown, ChevronRight
 } from 'lucide-react'
 
 const RUOLI = [
@@ -165,6 +165,8 @@ export default function UsersPage() {
 
       <BadgeDevicesPanel />
 
+      <Pannello titolo="Utenti" apertaDefault riepilogo={`${counts.totale} utenti`}>
+        <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatBlock label="Totale" value={counts.totale} color="gray" />
         <StatBlock label="Admin" value={counts.admin} color="red" />
@@ -172,7 +174,7 @@ export default function UsersPage() {
         <StatBlock label="Operatori" value={counts.operator} color="green" />
       </div>
 
-      <div className="bg-white p-3 rounded-lg shadow-sm flex flex-wrap items-center gap-3">
+      <div className="bg-gray-50 p-3 rounded-lg flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search size={16} className="absolute left-3 top-2.5 text-gray-400" />
           <input
@@ -207,11 +209,11 @@ export default function UsersPage() {
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-lg shadow-sm p-12 text-center text-gray-400">
+        <div className="rounded-lg p-12 text-center text-gray-400">
           Caricamento utenti...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-sm p-12 text-center">
+        <div className="rounded-lg p-12 text-center">
           <Users size={48} className="mx-auto text-gray-300 mb-3" />
           <p className="text-gray-500 mb-3">Nessun utente trovato</p>
           <button
@@ -222,7 +224,7 @@ export default function UsersPage() {
           </button>
         </div>
       ) : (
-        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+        <div className="border rounded-lg overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
               <tr>
@@ -353,6 +355,8 @@ export default function UsersPage() {
           </table>
         </div>
       )}
+        </div>
+      </Pannello>
 
       {showForm && (
         <UserForm
@@ -609,7 +613,6 @@ function BadgeDevicesPanel() {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [open, setOpen] = useState(false)
   const [localId, setLocalId] = useState(getDeviceId())
 
   async function loadDevices() {
@@ -661,19 +664,12 @@ function BadgeDevicesPanel() {
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-sm p-3">
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between text-left"
-      >
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <Tablet size={14} /> Postazioni per accesso con badge ({devices.length})
-        </h2>
-        <span className="text-xs text-gray-500">{open ? 'Nascondi' : 'Mostra'}</span>
-      </button>
-      {open && (
-        <div className="mt-3 space-y-3">
+    <Pannello
+      titolo="Postazioni accesso badge"
+      icona={<Tablet size={14} className="text-gray-500" />}
+      riepilogo={`${devices.length} ${devices.length === 1 ? 'postazione' : 'postazioni'}`}
+    >
+      <div className="space-y-3">
           {devices.length === 0 ? (
             <p className="text-xs text-gray-500">Nessuna postazione registrata</p>
           ) : (
@@ -722,9 +718,8 @@ function BadgeDevicesPanel() {
             </div>
           )}
           {error && <p className="text-xs text-red-600">{error}</p>}
-        </div>
-      )}
-    </div>
+      </div>
+    </Pannello>
   )
 }
 
@@ -886,13 +881,12 @@ function PagePermissionsPanel() {
   }
 
   if (!draft) {
-    return error ? <div className="bg-white rounded-lg shadow-sm p-3 text-xs text-red-600">{error}</div> : null
+    return error ? <Pannello titolo="Pagine visibili per ruolo" apertaDefault><div className="text-xs text-red-600">{error}</div></Pannello> : null
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-sm p-3">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <h2 className="text-sm font-semibold">Pagine visibili per ruolo</h2>
+    <Pannello titolo="Pagine visibili per ruolo" riepilogo={dirty ? 'Modifiche non salvate' : undefined}>
+      <div className="flex items-center justify-end gap-3 mb-2">
         <div className="flex items-center gap-2">
           {error && <span className="text-xs text-red-600">{error}</span>}
           <button
@@ -948,7 +942,27 @@ function PagePermissionsPanel() {
           </tbody>
         </table>
       </div>
-    </div>
+    </Pannello>
+  )
+}
+
+function Pannello({ titolo, icona, riepilogo, apertaDefault = false, children }) {
+  const [aperto, setAperto] = useState(apertaDefault)
+  return (
+    <section className="bg-white rounded-lg shadow-sm">
+      <button
+        type="button"
+        onClick={() => setAperto(prec => !prec)}
+        aria-expanded={aperto}
+        className="flex w-full items-center gap-2 px-4 py-3 text-left"
+      >
+        {aperto ? <ChevronDown size={16} className="text-gray-400" /> : <ChevronRight size={16} className="text-gray-400" />}
+        {icona}
+        <h2 className="text-sm font-bold uppercase text-primary">{titolo}</h2>
+        {riepilogo && <span className="ml-auto text-xs text-gray-500">{riepilogo}</span>}
+      </button>
+      <div className={aperto ? 'border-t px-4 py-4' : 'hidden'}>{children}</div>
+    </section>
   )
 }
 
