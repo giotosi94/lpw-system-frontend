@@ -14,7 +14,7 @@ const STATI_CHIUSI = ['Chiuso', 'Done', 'Completato', 'Cancelled', 'Annullato']
 const VISTE = [
   { id: 'tabella', label: 'Tabella' },
   { id: 'masterplan', label: 'Master Plan' },
-  { id: 'kanban', label: 'Kanban e calendario' },
+  { id: 'kanban', label: 'Lista e calendario' },
 ]
 
 const COLORI = [
@@ -161,7 +161,7 @@ function Sezione({ titolo, riepilogo, apertaDefault = true, children }) {
   )
 }
 
-function CardTesto({ titolo, valore, onChange, segnaposto }) {
+function CardTesto({ titolo, valore, onChange }) {
   return (
     <div className="min-w-0 rounded-xl border bg-white p-3 shadow-sm">
       <label className="mb-1 block text-xs font-bold uppercase text-primary">{titolo}</label>
@@ -169,7 +169,6 @@ function CardTesto({ titolo, valore, onChange, segnaposto }) {
         value={valore}
         onChange={(e) => onChange(e.target.value)}
         rows={3}
-        placeholder={segnaposto}
         className="w-full resize-none rounded-lg border px-3 py-2 text-sm"
       />
     </div>
@@ -228,7 +227,6 @@ function CardNumeroGuida({ kpi, onChange }) {
               <input
                 value={kpi.nome || ''}
                 onChange={(e) => onChange('nome', e.target.value)}
-                placeholder="es. Sacco verde nocciole al mese"
                 className="w-full rounded-lg border px-2 py-1.5 text-sm"
               />
             </div>
@@ -273,7 +271,6 @@ function Decisioni({ voci, onChange }) {
           value={testo}
           onChange={(e) => setTesto(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aggiungi() } }}
-          placeholder="Scrivi e premi Invio"
           className="min-w-[160px] flex-1 rounded-lg border px-3 py-2 text-sm"
         />
         <button
@@ -699,10 +696,12 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         </label>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <CardTesto titolo="Obiettivo" valore={obiettivo} onChange={(valore) => scrivi({ obiettivo: valore })} segnaposto="Cosa vogliamo ottenere, in una frase." />
+      <Sezione titolo="Team e anagrafica" apertaDefault={false}>{anagrafica}</Sezione>
+
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
+        <CardTesto titolo="Obiettivo" valore={obiettivo} onChange={(valore) => scrivi({ obiettivo: valore })} />
         <CardNumeroGuida kpi={kpi} onChange={aggiornaKpi} />
-        <CardTesto titolo="Prossima decisione" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} segnaposto="Cosa va deciso per andare avanti, e da chi." />
+        <CardTesto titolo="Prossima decisione" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} />
       </div>
 
       <Sezione titolo="Dati e Pareto" apertaDefault={false} riepilogo={nPareto > 0 ? `${nPareto} voci nel Pareto` : undefined}>
@@ -809,8 +808,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         <Decisioni voci={decisioni} onChange={(voci) => scrivi({ decisioni: voci })} />
         <div className="mt-6 border-t pt-4">{collegati}</div>
       </Sezione>
-
-      <Sezione titolo="Team e anagrafica" apertaDefault={false}>{anagrafica}</Sezione>
 
       <p className="text-xs text-gray-500">Obiettivo, numero guida, decisioni e orizzonte si confermano con Salva in alto. Attività, gruppi e Master Plan si salvano subito.</p>
 
