@@ -4,6 +4,7 @@ import api from '../../services/api'
 import { useAllConfigurations } from '../../hooks/useConfigurations'
 import { useAuth } from '../../context/AuthContext'
 import ActionPlanFormShared from '../ActionPlanFormShared'
+import DocumentUpload from '../DocumentUpload'
 import ActionPlanDetailPanel from '../ActionPlanDetailPanel'
 import KaizenGantMasterPlan from './KaizenGantMasterPlan'
 import KaizenAzioniList from './KaizenAzioniList'
@@ -46,6 +47,8 @@ export function leggiProgetto(kaizen) {
     obiettivo: testo(dati.obiettivo),
     prossima_decisione: testo(dati.prossima_decisione),
     decisioni: Array.isArray(dati.decisioni) ? dati.decisioni : [],
+    risultati: testo(dati.risultati),
+    risultati_documenti: Array.isArray(dati.risultati_documenti) ? dati.risultati_documenti : [],
   }
 }
 
@@ -384,21 +387,35 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
   )
 }
 
-export function SezioneDati({ kaizen, setKaizen, allegati, apertaDefault = false }) {
-  const nFile = Array.isArray(kaizen?.lavagna_documenti) ? kaizen.lavagna_documenti.length : 0
+function SezioneTestoFile({ titolo, valore, onValore, nFile, apertaDefault = false, children }) {
   return (
-    <Sezione titolo="Dati" apertaDefault={apertaDefault} riepilogo={nFile > 0 ? `${nFile} file` : undefined}>
+    <Sezione titolo={titolo} apertaDefault={apertaDefault} riepilogo={nFile > 0 ? `${nFile} file` : undefined}>
       <div className="space-y-4">
         <textarea
-          value={kaizen?.lavagna || ''}
-          onChange={(e) => setKaizen(prev => ({ ...prev, lavagna: e.target.value }))}
-          aria-label="Dati"
+          value={valore}
+          onChange={(e) => onValore(e.target.value)}
+          aria-label={titolo}
           rows={8}
           className="w-full rounded-lg border px-3 py-2 text-sm"
         />
-        {allegati}
+        {children}
       </div>
     </Sezione>
+  )
+}
+
+export function SezioneDati({ kaizen, setKaizen, allegati, apertaDefault = false }) {
+  const nFile = Array.isArray(kaizen?.lavagna_documenti) ? kaizen.lavagna_documenti.length : 0
+  return (
+    <SezioneTestoFile
+      titolo="Dati"
+      valore={kaizen?.lavagna || ''}
+      onValore={(valore) => setKaizen(prev => ({ ...prev, lavagna: valore }))}
+      nFile={nFile}
+      apertaDefault={apertaDefault}
+    >
+      {allegati}
+    </SezioneTestoFile>
   )
 }
 
@@ -406,7 +423,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const { user } = useAuth()
   const { configs } = useAllConfigurations()
   const statiConfig = configs?.stato_ap || []
-  const { obiettivo, prossima_decisione: prossimaDecisione, decisioni } = leggiProgetto(kaizen)
+  const { obiettivo, prossima_decisione: prossimaDecisione, decisioni, risultati, risultati_documenti: risultatiDocumenti } = leggiProgetto(kaizen)
 
   const [vista, setVista] = useState('tabella')
   const [plans, setPlans] = useState([])
@@ -718,6 +735,18 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         <Decisioni voci={decisioni} onChange={(voci) => scrivi({ decisioni: voci })} />
         <div className="mt-6 border-t pt-4">{collegati}</div>
       </Sezione>
+
+      <SezioneTestoFile
+        titolo="Risultati"
+        valore={risultati}
+        onValore={(valore) => scrivi({ risultati: valore })}
+        nFile={risultatiDocumenti.length}
+      >
+        <DocumentUpload
+          documents={risultatiDocumenti}
+          onChange={(documenti) => scrivi({ risultati_documenti: documenti })}
+        />
+      </SezioneTestoFile>
 
       {form && (
         <ActionPlanFormShared
