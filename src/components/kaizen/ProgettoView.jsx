@@ -198,9 +198,7 @@ function Decisioni({ voci, onChange }) {
           Aggiungi
         </button>
       </div>
-      {voci.length === 0 ? (
-        <div className="rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-400">Nessuna voce.</div>
-      ) : (
+      {voci.length > 0 && (
         <ul className="space-y-2">
           {voci.map(voce => {
             const info = TIPI_VOCE.find(t => t.value === voce.tipo) || TIPI_VOCE[0]
@@ -591,7 +589,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
 
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <CardTesto titolo="Obiettivo" valore={obiettivo} onChange={(valore) => scrivi({ obiettivo: valore })} />
-        <CardTesto titolo="Prossima decisione" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} />
+        <CardTesto titolo="Next steps" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} />
       </div>
 
       <SezioneDati kaizen={kaizen} setKaizen={setKaizen} allegati={allegati} />
