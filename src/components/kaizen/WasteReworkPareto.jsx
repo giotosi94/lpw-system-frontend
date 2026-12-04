@@ -6,10 +6,10 @@ import ParetoChart from '../pillar/ParetoChart'
 
 const RAGGRUPPAMENTI = [
   { value: 'desc_comp', label: 'Tipologia di scarto / rework' },
+  { value: 'centro_lavoro', label: 'Linea (centro di lavoro)' },
   { value: 'chiave', label: 'Famiglia prodotto (chiave attrezzaggio)' },
   { value: 'prodotto', label: 'Prodotto' },
   { value: 'reparto', label: 'Reparto' },
-  { value: 'centro_lavoro', label: 'Centro di lavoro' },
   { value: 'mese', label: 'Mese' },
   { value: 'settimana', label: 'Settimana' },
   { value: 'tipo', label: 'Scarto (SCA) o Rework (REW)' },
@@ -22,6 +22,7 @@ const FILTRI_INIZIALI = {
   prodotto: '',
   logica: 'and',
   chiave: '',
+  linea: '',
   reparto: [],
   mese_da: '',
   mese_a: '',
@@ -61,6 +62,7 @@ function costruisciParametri(filtri) {
   if (filtri.desc_comp.trim()) params.desc_comp = filtri.desc_comp.trim()
   if (filtri.prodotto.trim()) params.prodotto = filtri.prodotto.trim()
   if (filtri.chiave.trim()) params.chiave = filtri.chiave.trim()
+  if (filtri.linea.trim()) params.linea = filtri.linea.trim()
   if (filtri.reparto.length > 0) params.reparto = filtri.reparto.join(',')
   if (filtri.mese_da) params.mese_da = filtri.mese_da
   if (filtri.mese_a) params.mese_a = filtri.mese_a
@@ -81,7 +83,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
   const { isAdmin } = useAuth()
   const [filtri, setFiltri] = useState(() => ({ ...FILTRI_INIZIALI, ...(config?.filtri || {}) }))
   const [info, setInfo] = useState(null)
-  const [opzioni, setOpzioni] = useState({ desc_comp: [], reparti: [], mesi: [], chiavi: [] })
+  const [opzioni, setOpzioni] = useState({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [] })
   const [dati, setDati] = useState(null)
   const [caricamento, setCaricamento] = useState(false)
   const [errore, setErrore] = useState('')
@@ -97,7 +99,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
         api.get('/waste-rework/opzioni'),
       ])
       setInfo(infoRes.data)
-      setOpzioni(opzioniRes.data)
+      setOpzioni({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [], ...opzioniRes.data })
     } catch (err) {
       setInfo({ sincronizzato: false })
       setErrore(err.response?.data?.detail || 'Impossibile leggere i dati Waste & Rework')
@@ -270,16 +272,16 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 <option value="SCA">Solo scarto (SCA)</option>
               </select>
             </Campo>
-            <Campo label="Famiglia prodotto (chiave)">
+            <Campo label="Linea (centro di lavoro)" hint="Parte del testo. Più termini separati da virgola.">
               <input
-                value={filtri.chiave}
-                onChange={(e) => aggiorna('chiave', e.target.value)}
-                list="wr-chiavi"
-                placeholder="es. BOULE LATTE LINDOR"
+                value={filtri.linea}
+                onChange={(e) => aggiorna('linea', e.target.value)}
+                list="wr-linee"
+                placeholder="es. BINDLER 18"
                 className="w-full rounded-lg border px-3 py-2 text-sm"
               />
-              <datalist id="wr-chiavi">
-                {opzioni.chiavi.map(c => <option key={c} value={c} />)}
+              <datalist id="wr-linee">
+                {opzioni.linee.map(l => <option key={l} value={l} />)}
               </datalist>
             </Campo>
             <Campo label="Tipologia (Desc comp)" hint="Parte del testo. Più termini separati da virgola.">
@@ -316,6 +318,18 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                   </button>
                 ))}
               </div>
+            </Campo>
+            <Campo label="Famiglia prodotto (chiave)">
+              <input
+                value={filtri.chiave}
+                onChange={(e) => aggiorna('chiave', e.target.value)}
+                list="wr-chiavi"
+                placeholder="es. BOULE LATTE LINDOR"
+                className="w-full rounded-lg border px-3 py-2 text-sm"
+              />
+              <datalist id="wr-chiavi">
+                {opzioni.chiavi.map(c => <option key={c} value={c} />)}
+              </datalist>
             </Campo>
             <Campo label="Periodo dal">
               <select
