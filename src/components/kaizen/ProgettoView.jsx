@@ -31,8 +31,6 @@ const TIPI_VOCE = [
   { value: 'vincolo', label: 'Vincolo', badge: 'bg-gray-200 text-gray-700' },
 ]
 
-const KPI_VUOTO = { nome: '', unita: 'kg', baseline: '', attuale: '', obiettivo: '', aggiornato_il: '' }
-
 const FILTRI_VUOTI = { testo: '', responsabile: '', stato: '', mie: false }
 
 const GRIGLIA = 'grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem_8rem] items-center gap-2'
@@ -46,33 +44,8 @@ export function leggiProgetto(kaizen) {
     obiettivo: testo(dati.obiettivo),
     prossima_decisione: testo(dati.prossima_decisione),
     orizzonte: testo(dati.orizzonte),
-    kpi: { ...KPI_VUOTO, ...(dati.kpi || {}) },
     decisioni: Array.isArray(dati.decisioni) ? dati.decisioni : [],
   }
-}
-
-export function parseNum(valore) {
-  if (valore === null || valore === undefined) return null
-  const testo = String(valore).replace(/\s/g, '')
-  if (!testo) return null
-  let pulito = testo
-  if (testo.includes(',')) pulito = testo.replace(/\./g, '').replace(',', '.')
-  else if (/^\d{1,3}(\.\d{3})+$/.test(testo)) pulito = testo.replace(/\./g, '')
-  const numero = Number(pulito)
-  return Number.isFinite(numero) ? numero : null
-}
-
-function formatNum(numero) {
-  if (numero === null || numero === undefined) return '-'
-  return Number(numero).toLocaleString('it-IT', { maximumFractionDigits: 2 })
-}
-
-export function calcolaProgresso(baseline, attuale, obiettivo) {
-  if (baseline === null || attuale === null || obiettivo === null) return null
-  const distanza = obiettivo - baseline
-  if (distanza === 0) return null
-  const valore = ((attuale - baseline) / distanza) * 100
-  return Math.max(0, Math.min(100, valore))
 }
 
 function formatData(valore) {
@@ -171,82 +144,6 @@ function CardTesto({ titolo, valore, onChange }) {
         rows={3}
         className="w-full resize-none rounded-lg border px-3 py-2 text-sm"
       />
-    </div>
-  )
-}
-
-function CardNumeroGuida({ kpi, onChange }) {
-  const [aperto, setAperto] = useState(false)
-  const baseline = parseNum(kpi.baseline)
-  const attuale = parseNum(kpi.attuale)
-  const obiettivo = parseNum(kpi.obiettivo)
-  const progresso = calcolaProgresso(baseline, attuale, obiettivo)
-
-  const casella = (campo, etichetta) => (
-    <div className="min-w-0">
-      <label className="mb-1 block text-xs font-medium text-gray-600">{etichetta}</label>
-      <input
-        value={kpi[campo] ?? ''}
-        onChange={(e) => onChange(campo, e.target.value)}
-        inputMode="decimal"
-        className="w-full rounded-lg border px-2 py-1.5 text-sm"
-      />
-    </div>
-  )
-
-  return (
-    <div className="min-w-0 rounded-xl border bg-white p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <label className="block text-xs font-bold uppercase text-primary">Numero guida</label>
-        <button type="button" onClick={() => setAperto(prec => !prec)} className="text-xs text-gray-500 underline">
-          {aperto ? 'Chiudi' : 'Modifica'}
-        </button>
-      </div>
-      <div className="mt-1 truncate text-sm text-gray-700">{kpi.nome || 'Non ancora definito'}</div>
-      <div className="mt-1">
-        <span className="text-2xl font-bold text-primary">{formatNum(attuale)}</span>
-        <span className="text-xs text-gray-500"> {kpi.unita}</span>
-      </div>
-      {progresso !== null ? (
-        <div className="mt-1">
-          <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-            <div className="h-full bg-primary" style={{ width: `${progresso}%` }} />
-          </div>
-          <div className="mt-1 text-[11px] text-gray-500">
-            {Math.round(progresso)}% verso l'obiettivo - partenza {formatNum(baseline)}, obiettivo {formatNum(obiettivo)}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-1 text-[11px] text-gray-400">Baseline da validare</div>
-      )}
-      {aperto && (
-        <div className="mt-3 space-y-2 border-t pt-3">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-2 min-w-0">
-              <label className="mb-1 block text-xs font-medium text-gray-600">Indicatore</label>
-              <input
-                value={kpi.nome || ''}
-                onChange={(e) => onChange('nome', e.target.value)}
-                className="w-full rounded-lg border px-2 py-1.5 text-sm"
-              />
-            </div>
-            <div className="min-w-0">
-              <label className="mb-1 block text-xs font-medium text-gray-600">Unità</label>
-              <input
-                value={kpi.unita || ''}
-                onChange={(e) => onChange('unita', e.target.value)}
-                className="w-full rounded-lg border px-2 py-1.5 text-sm"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {casella('baseline', 'Partenza')}
-            {casella('attuale', 'Attuale')}
-            {casella('obiettivo', 'Obiettivo')}
-          </div>
-          {kpi.aggiornato_il && <div className="text-[11px] text-gray-400">Attuale aggiornato il {formatData(kpi.aggiornato_il)}</div>}
-        </div>
-      )}
     </div>
   )
 }
@@ -420,7 +317,6 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
       onMilestone={handlers.onMilestone}
     />
   ))
-  const vuota = (testo) => <div className="border-t px-3 py-3 text-center text-xs text-gray-400">{testo}</div>
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
@@ -445,7 +341,7 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
               onRename={handlers.onRenameGruppo}
               onDelete={handlers.onDeleteGruppo}
             >
-              {plans.length === 0 ? vuota(filtriAttivi ? 'Nessuna attività con questi filtri' : 'Nessuna attività in questo gruppo') : righe(plans)}
+              {righe(plans)}
             </BloccoGruppo>
           ))}
           {(orfane.length > 0 || gruppi.length === 0) && (
@@ -458,11 +354,14 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
               onToggle={() => alterna('orfane')}
               onAdd={handlers.onAdd}
             >
-              {orfane.length === 0 ? vuota(filtriAttivi ? 'Nessuna attività con questi filtri' : 'Nessuna attività. Crea la prima con Aggiungi attività.') : righe(orfane)}
+              {righe(orfane)}
             </BloccoGruppo>
           )}
         </div>
       </div>
+      {filtriAttivi && gruppi.every(gruppo => gruppo.plans.length === 0) && orfane.length === 0 && (
+        <p className="text-xs text-gray-500">Nessuna attività con questi filtri.</p>
+      )}
     </div>
   )
 }
@@ -471,7 +370,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const { user } = useAuth()
   const { configs } = useAllConfigurations()
   const statiConfig = configs?.stato_ap || []
-  const { obiettivo, prossima_decisione: prossimaDecisione, orizzonte, kpi, decisioni } = leggiProgetto(kaizen)
+  const { obiettivo, prossima_decisione: prossimaDecisione, orizzonte, decisioni } = leggiProgetto(kaizen)
 
   const [vista, setVista] = useState('tabella')
   const [plans, setPlans] = useState([])
@@ -513,12 +412,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         },
       }
     })
-  }
-
-  const aggiornaKpi = (campo, valore) => {
-    const prossimo = { ...kpi, [campo]: valore }
-    if (campo === 'attuale') prossimo.aggiornato_il = new Date().toISOString().slice(0, 10)
-    scrivi({ kpi: prossimo })
   }
 
   const salvaGantt = async (nuovo, messaggio) => {
@@ -668,9 +561,8 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
 
       <Sezione titolo="Team e anagrafica" apertaDefault={false}>{anagrafica}</Sezione>
 
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <CardTesto titolo="Obiettivo" valore={obiettivo} onChange={(valore) => scrivi({ obiettivo: valore })} />
-        <CardNumeroGuida kpi={kpi} onChange={aggiornaKpi} />
         <CardTesto titolo="Prossima decisione" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} />
       </div>
 
@@ -733,7 +625,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
               <input
                 value={filtri.testo}
                 onChange={(e) => setFiltri(prec => ({ ...prec, testo: e.target.value }))}
-                placeholder="Cerca attività..."
                 aria-label="Cerca attività"
                 className="min-w-[160px] flex-1 rounded-lg border px-3 py-1.5 text-sm"
               />
