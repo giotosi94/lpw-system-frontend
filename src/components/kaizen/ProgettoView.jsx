@@ -33,7 +33,9 @@ const TIPI_VOCE = [
 
 const FILTRI_VUOTI = { testo: '', responsabile: '', stato: '', mie: false }
 
-const GRIGLIA = 'grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem_8rem] items-center gap-2'
+const COLONNE = 'grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem]'
+const COLONNE_MODIFICA = 'grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem_8rem]'
+const griglia = (modifica) => `grid ${modifica ? COLONNE_MODIFICA : COLONNE} items-center gap-2`
 
 const newId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(16).slice(2)}`
 
@@ -168,6 +170,7 @@ function Decisioni({ voci, onChange }) {
           value={testo}
           onChange={(e) => setTesto(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aggiungi() } }}
+          aria-label="Testo della voce"
           className="min-w-[160px] flex-1 rounded-lg border px-3 py-2 text-sm"
         />
         <button
@@ -206,7 +209,7 @@ function Decisioni({ voci, onChange }) {
   )
 }
 
-function RigaAttivita({ plan, steps, statiConfig, oggi, onOpen, onStato, onSposta, onMilestone }) {
+function RigaAttivita({ plan, steps, statiConfig, oggi, modifica, onOpen, onStato, onSposta, onMilestone }) {
   const chiuso = STATI_CHIUSI.includes(plan.stato)
   const scadenza = plan.data_scadenza ? String(plan.data_scadenza).slice(0, 10) : ''
   const inRitardo = !chiuso && scadenza && scadenza < oggi
@@ -215,7 +218,7 @@ function RigaAttivita({ plan, steps, statiConfig, oggi, onOpen, onStato, onSpost
   const allegati = Array.isArray(plan.allegati) ? plan.allegati.length : 0
 
   return (
-    <div role="row" className={`${GRIGLIA} border-t px-3 py-1.5 text-sm hover:bg-gray-50`}>
+    <div role="row" className={`${griglia(modifica)} border-t px-3 py-1.5 text-sm hover:bg-gray-50`}>
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -246,27 +249,29 @@ function RigaAttivita({ plan, steps, statiConfig, oggi, onOpen, onStato, onSpost
         <FileText size={13} />
         {allegati > 0 ? allegati : '-'}
       </div>
-      <select
-        value={plan.gant_step_id && steps.some(step => step.id === plan.gant_step_id) ? plan.gant_step_id : ''}
-        onChange={(e) => onSposta(plan, e.target.value)}
-        aria-label="Sposta in un altro gruppo"
-        className="w-full truncate rounded border bg-white px-1 py-0.5 text-xs text-gray-600"
-      >
-        <option value="">Senza gruppo</option>
-        {steps.map(step => <option key={step.id} value={step.id}>{step.label}</option>)}
-      </select>
+      {modifica && (
+        <select
+          value={plan.gant_step_id && steps.some(step => step.id === plan.gant_step_id) ? plan.gant_step_id : ''}
+          onChange={(e) => onSposta(plan, e.target.value)}
+          aria-label="Sposta in un altro gruppo"
+          className="w-full truncate rounded border bg-white px-1 py-0.5 text-xs text-gray-600"
+        >
+          <option value="">Senza gruppo</option>
+          {steps.map(step => <option key={step.id} value={step.id}>{step.label}</option>)}
+        </select>
+      )}
     </div>
   )
 }
 
-function BloccoGruppo({ titolo, colore, step, plans, aperto, onToggle, onAdd, onRename, onDelete, children }) {
+function BloccoGruppo({ titolo, colore, step, plans, aperto, modifica, onToggle, onAdd, onRename, onDelete, children }) {
   return (
     <div className="border-t first:border-t-0">
       <div className={`flex flex-wrap items-center gap-2 px-3 py-2 ${colore}`}>
         <button type="button" onClick={onToggle} aria-expanded={aperto} aria-label={aperto ? 'Comprimi il gruppo' : 'Espandi il gruppo'}>
           {aperto ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
-        {step ? (
+        {step && modifica ? (
           <input
             key={`${step.id}-${step.label}`}
             defaultValue={step.label}
@@ -277,10 +282,10 @@ function BloccoGruppo({ titolo, colore, step, plans, aperto, onToggle, onAdd, on
             }}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
             aria-label="Nome del gruppo"
-            className="min-w-[8rem] flex-1 rounded bg-transparent text-sm font-bold outline-none focus:bg-white focus:px-1"
+            className="min-w-[8rem] flex-1 rounded border border-current/30 bg-white px-1 text-sm font-bold text-gray-800 outline-none focus:border-primary"
           />
         ) : (
-          <span className="min-w-[8rem] flex-1 text-sm font-bold">{titolo}</span>
+          <span className="min-w-[8rem] flex-1 text-sm font-bold">{step ? step.label : titolo}</span>
         )}
         <span className="text-xs opacity-75">{plans.length} attività</span>
         <button
@@ -288,9 +293,9 @@ function BloccoGruppo({ titolo, colore, step, plans, aperto, onToggle, onAdd, on
           onClick={() => onAdd(step ? step.id : '')}
           className="flex items-center gap-1 rounded border bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:border-primary"
         >
-          <Plus size={12} /> Aggiungi attività
+          <Plus size={12} /> Aggiungi azione
         </button>
-        {step && (
+        {step && modifica && (
           <button type="button" onClick={() => onDelete(step)} aria-label="Elimina il gruppo" title="Elimina il gruppo" className="text-gray-500 hover:text-red-600">
             <Trash2 size={14} />
           </button>
@@ -301,7 +306,7 @@ function BloccoGruppo({ titolo, colore, step, plans, aperto, onToggle, onAdd, on
   )
 }
 
-export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filtriAttivi, handlers }) {
+export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filtriAttivi, modifica = false, handlers }) {
   const [chiusi, setChiusi] = useState({})
   const alterna = (chiave) => setChiusi(prec => ({ ...prec, [chiave]: !prec[chiave] }))
   const righe = (plans) => plans.map(plan => (
@@ -311,6 +316,7 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
       steps={steps}
       statiConfig={statiConfig}
       oggi={oggi}
+      modifica={modifica}
       onOpen={handlers.onOpen}
       onStato={handlers.onStato}
       onSposta={handlers.onSposta}
@@ -321,13 +327,13 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
         <div className="min-w-[760px]">
-          <div role="row" className={`${GRIGLIA} bg-gray-50 px-3 py-2 text-xs font-bold uppercase text-gray-500`}>
+          <div role="row" className={`${griglia(modifica)} bg-gray-50 px-3 py-2 text-xs font-bold uppercase text-gray-500`}>
             <div className="pl-7">Attività</div>
             <div>Responsabile</div>
             <div>Stato</div>
             <div>Scadenza</div>
             <div>Allegati</div>
-            <div>Gruppo</div>
+            {modifica && <div>Gruppo</div>}
           </div>
           {gruppi.map(({ step, plans }, indice) => (
             <BloccoGruppo
@@ -336,6 +342,7 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
               step={step}
               plans={plans}
               aperto={!chiusi[step.id]}
+              modifica={modifica}
               onToggle={() => alterna(step.id)}
               onAdd={handlers.onAdd}
               onRename={handlers.onRenameGruppo}
@@ -351,6 +358,7 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
               step={null}
               plans={orfane}
               aperto={!chiusi.orfane}
+              modifica={modifica}
               onToggle={() => alterna('orfane')}
               onAdd={handlers.onAdd}
             >
@@ -399,6 +407,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const [selezionato, setSelezionato] = useState(null)
   const [nuovoGruppoAperto, setNuovoGruppoAperto] = useState(false)
   const [nomeGruppo, setNomeGruppo] = useState('')
+  const [modificaGruppi, setModificaGruppi] = useState(false)
 
   const gantt = useMemo(() => normalizzaGantt(kaizen?.gant_master_plan), [kaizen?.gant_master_plan])
   const steps = gantt.steps
@@ -536,7 +545,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
       try {
         await api.put(`/action-plans/${salvato._id}`, { gant_step_id: stepId })
       } catch {
-        alert('Attività creata, ma non assegnata al gruppo. Non ricrearla: usa la colonna Gruppo nella tabella.')
+        alert('Azione creata, ma non assegnata al gruppo. Non ricrearla: usa Modifica gruppi per spostarla.')
       }
     }
     await caricaPlans()
@@ -602,14 +611,24 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
           </div>
           {vista === 'tabella' && plans.length > 0 && <span className="text-xs text-gray-500">{completate} di {plans.length} completate</span>}
           {vista === 'tabella' && (
-            <button
-              type="button"
-              onClick={() => setNuovoGruppoAperto(prec => !prec)}
-              aria-expanded={nuovoGruppoAperto}
-              className="ml-auto flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-light"
-            >
-              <Plus size={14} /> Nuovo gruppo
-            </button>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModificaGruppi(prec => !prec)}
+                aria-pressed={modificaGruppi}
+                className={`rounded-lg border px-3 py-2 text-sm font-medium ${modificaGruppi ? 'border-primary bg-primary text-white' : 'bg-white text-gray-700 hover:border-primary'}`}
+              >
+                {modificaGruppi ? 'Fine modifica' : 'Modifica gruppi'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNuovoGruppoAperto(prec => !prec)}
+                aria-expanded={nuovoGruppoAperto}
+                className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-light"
+              >
+                <Plus size={14} /> Nuovo gruppo
+              </button>
+            </div>
           )}
         </div>
 
@@ -671,6 +690,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
                 statiConfig={statiConfig}
                 oggi={oggi}
                 filtriAttivi={filtriAttivi}
+                modifica={modificaGruppi}
                 handlers={handlers}
               />
             )}
