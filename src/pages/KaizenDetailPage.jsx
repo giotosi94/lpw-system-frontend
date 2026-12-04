@@ -426,7 +426,7 @@ const [reparti, setReparti] = useState([])
 
   if (!kaizen) return <div className="text-center py-8">Caricamento...</div>
 
-  if (!canViewKaizenType(livelloAttuale === 'Progetto' ? 'Standard' : livelloAttuale)) {
+  if (!canViewKaizenType(livelloAttuale)) {
     return (
       <div className="max-w-md mx-auto mt-16 text-center space-y-3">
         <h1 className="text-lg font-semibold">{livelloConfig[livelloAttuale]?.label || 'Kaizen'} non disponibile per il tuo ruolo</h1>
