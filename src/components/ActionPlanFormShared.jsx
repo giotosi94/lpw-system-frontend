@@ -97,8 +97,8 @@ const [form, setForm] = useState({
   async function handleSubmit(e) {
     e.preventDefault()
     if (saving) return
-    if (!plan?._id && (!form.reparto?.trim() || !form.linea?.trim())) {
-      alert('Seleziona Reparto e Linea')
+    if (!plan?._id && !form.reparto?.trim()) {
+      alert('Seleziona il Reparto')
       return
     }
     if (!form.data_scadenza) {
@@ -317,10 +317,9 @@ const statiConfig = configs.stato_ap || []
                 )}
               </select>
             </Field>
-            <Field label={isEditingPlan ? 'Linea' : 'Linea *'}>
+            <Field label="Linea">
               <select
                 aria-label="Linea"
-                required={!isEditingPlan}
                 value={form.linea}
                 onChange={(e) => handleLineaChange(e.target.value)}
                 disabled={!form.reparto}
