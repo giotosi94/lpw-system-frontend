@@ -135,7 +135,7 @@ export default function SustainmentPlan({ stepData, onChange, allStepsData = {},
   }, [])
   const loadDocuments = async () => {
     try {
-      const response = await api.get('/documenti')
+      const response = await api.get('/documenti/')
       const loaded = list(response.data).filter(doc => ['OPL', 'SOP'].includes(doc.tipo))
       setDocuments(loaded)
       return loaded

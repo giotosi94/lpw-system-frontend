@@ -1263,7 +1263,7 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
   const [kaizens, setKaizens] = useState([])
   const [actionPlans, setActionPlans] = useState([])
   useEffect(() => {
-    api.get('/kaizens').then(res => setKaizens(res.data || [])).catch(() => setKaizens([]))
+    api.get('/kaizens/').then(res => setKaizens(res.data || [])).catch(() => setKaizens([]))
     api.get('/action-plans/').then(res => setActionPlans(res.data || [])).catch(() => setActionPlans([]))
   }, [])
 

@@ -40,7 +40,7 @@ export default function DashboardListPage() {
 
   const loadDashboards = async () => {
     try {
-      const res = await api.get('/dashboards')
+      const res = await api.get('/dashboards/')
       setDashboards(res.data)
     } catch (err) { console.error(err) }
   }
@@ -83,7 +83,7 @@ export default function DashboardListPage() {
         utenti_autorizzati_ids: form.visibilita === 'privato' ? form.utenti_autorizzati_ids : [],
         utenti_autorizzati_nomi: form.visibilita === 'privato' ? form.utenti_autorizzati_nomi : [],
       }
-      const res = await api.post('/dashboards', payload)
+      const res = await api.post('/dashboards/', payload)
       setShowModal(false)
       resetForm()
       navigate(`/dashboard/${res.data.id}`)

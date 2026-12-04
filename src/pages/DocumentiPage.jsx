@@ -119,7 +119,7 @@ export default function DocumentiPage() {
       if (filterCategoria) params.categoria = filterCategoria
       if (filterStato) params.stato = filterStato
       if (search) params.search = search
-      const res = await api.get('/documenti', { params })
+      const res = await api.get('/documenti/', { params })
       setDocumenti((res.data || []).filter(doc => doc.tipo === 'OPL' || doc.tipo === 'SOP'))
       if (isAdmin) {
         const next = await api.get('/documenti/next-number/OPL').catch(() => null)

@@ -75,7 +75,7 @@ export default function TrainingPlan({ stepData, onChange, allStepsData }) {
     setLoading(true)
     setError('')
     try {
-      const response = await api.get('/documenti')
+      const response = await api.get('/documenti/')
       const loaded = (response.data || []).filter(doc => doc.tipo === 'OPL' || doc.tipo === 'SOP')
       setDocuments(loaded)
       const ids = rowKey ? rowKey.split('|') : []

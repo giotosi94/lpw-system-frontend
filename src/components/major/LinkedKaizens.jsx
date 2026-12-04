@@ -37,7 +37,7 @@ export default function LinkedKaizens({ majorId }) {
     setTypeFilter('all')
     setLoadingAvailable(true)
     try {
-      const res = await api.get('/kaizens')
+      const res = await api.get('/kaizens/')
       setAvailable(res.data || [])
     } catch (err) {
       console.error('Errore caricamento Kaizen disponibili:', err)

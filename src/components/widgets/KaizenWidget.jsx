@@ -25,7 +25,7 @@ export default function KaizenWidget({ dashboardId, dashboardName, title = 'Kaiz
   const load = async () => {
     setLoading(true)
     try {
-      const res = await api.get('/kaizens')
+      const res = await api.get('/kaizens/')
       const all = res.data || []
       const filtered = dashboardId
         ? all.filter(k => k.dashboard_id === dashboardId)

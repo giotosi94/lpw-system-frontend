@@ -145,7 +145,7 @@ export default function OplImportModal({ onClose, onImported }) {
       if (!categoria) continue
       let id = entry._id || entry.id
       if (!id) {
-        const found = await api.get('/documenti', { params: { search: entry.numero } }).catch(() => null)
+        const found = await api.get('/documenti/', { params: { search: entry.numero } }).catch(() => null)
         id = (found?.data || []).find(doc => doc.numero === entry.numero)?._id
       }
       if (id) await api.put(`/documenti/${id}`, { categoria }).catch(() => null)

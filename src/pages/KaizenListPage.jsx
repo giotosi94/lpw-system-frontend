@@ -460,7 +460,7 @@ const { pillars } = usePillars()
 
 const loadKaizens = async () => {
   const [kaizensResult, majorsResult] = await Promise.allSettled([
-    api.get('/kaizens'),
+    api.get('/kaizens/'),
     api.get('/major-kaizen/'),
   ])
 
@@ -695,7 +695,7 @@ const majorKaizens =
         team_members_nomi,
       }
 
-      const res = await api.post('/kaizens', payload)
+      const res = await api.post('/kaizens/', payload)
 
       if (newKaizen.pillar_id && res.data?.id) {
         try {

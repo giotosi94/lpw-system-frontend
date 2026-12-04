@@ -259,7 +259,7 @@ export default function BasicConditions({ stepData, onChange, major, allStepsDat
 
   const loadDocuments = useCallback(async () => {
     try {
-      const response = await api.get('/documenti')
+      const response = await api.get('/documenti/')
       const loaded = (response.data || []).filter(doc => doc.tipo === 'OPL' || doc.tipo === 'SOP')
       setDocuments(loaded)
       return loaded
