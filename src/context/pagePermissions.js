@@ -6,12 +6,14 @@ const KAIZEN_TYPE_KEYS = {
   Quick: 'kaizen_quick',
   Standard: 'kaizen_standard',
   Major: 'kaizen_major',
+  Progetto: 'kaizen_progetto',
 }
 
 const PARENT_KEYS = {
   kaizen_quick: 'kaizen',
   kaizen_standard: 'kaizen',
   kaizen_major: 'kaizen',
+  kaizen_progetto: 'kaizen',
 }
 
 const PAGE_ROUTES = [
