@@ -690,7 +690,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
           <input
             value={orizzonte}
             onChange={(e) => scrivi({ orizzonte: e.target.value })}
-            placeholder="es. campagna 2027"
             className="min-w-[10rem] rounded border border-transparent px-1 py-0.5 text-sm hover:border-gray-300 focus:border-primary"
           />
         </label>
@@ -725,13 +724,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
           </div>
           <span className="text-xs italic text-gray-500">Stesse attività, viste diverse</span>
           {vista === 'tabella' && plans.length > 0 && <span className="text-xs text-gray-500">{completate} di {plans.length} completate</span>}
-          <button
-            type="button"
-            onClick={() => setForm({ plan: null, stepId: '' })}
-            className="ml-auto flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-light"
-          >
-            <Plus size={14} /> Aggiungi attività
-          </button>
         </div>
 
         {errore && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errore}</div>}
@@ -808,8 +800,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         <Decisioni voci={decisioni} onChange={(voci) => scrivi({ decisioni: voci })} />
         <div className="mt-6 border-t pt-4">{collegati}</div>
       </Sezione>
-
-      <p className="text-xs text-gray-500">Obiettivo, numero guida, decisioni e orizzonte si confermano con Salva in alto. Attività, gruppi e Master Plan si salvano subito.</p>
 
       {form && (
         <ActionPlanFormShared
