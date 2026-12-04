@@ -659,6 +659,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
               <input
                 value={filtri.testo}
                 onChange={(e) => setFiltri(prec => ({ ...prec, testo: e.target.value }))}
+                placeholder="Cerca..."
                 aria-label="Cerca attività"
                 className="min-w-[160px] flex-1 rounded-lg border px-3 py-1.5 text-sm"
               />
