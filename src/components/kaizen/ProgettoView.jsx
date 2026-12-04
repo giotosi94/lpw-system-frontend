@@ -59,6 +59,23 @@ function formatData(valore) {
   return `${parti[2]}/${parti[1]}/${parti[0]}`
 }
 
+function giorniTra(da, a) {
+  const [y1, m1, d1] = String(da).slice(0, 10).split('-').map(Number)
+  const [y2, m2, d2] = String(a).slice(0, 10).split('-').map(Number)
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000)
+}
+
+export function etichettaScadenza(scadenza, oggi, chiuso) {
+  if (!scadenza) return null
+  if (chiuso) return { testo: formatData(scadenza), rosso: false }
+  const giorni = giorniTra(oggi, scadenza)
+  if (!Number.isFinite(giorni)) return { testo: formatData(scadenza), rosso: false }
+  if (giorni === 0) return { testo: 'Oggi', rosso: false }
+  const unita = Math.abs(giorni) === 1 ? 'giorno' : 'giorni'
+  if (giorni < 0) return { testo: `Da ${Math.abs(giorni)} ${unita}`, rosso: true }
+  return { testo: `Tra ${giorni} ${unita}`, rosso: false }
+}
+
 export function normalizzaGantt(gantt) {
   const anno = new Date().getFullYear()
   const base = gantt && typeof gantt === 'object' ? gantt : {}
@@ -225,7 +242,7 @@ function Decisioni({ voci, onChange }) {
 function RigaAttivita({ plan, steps, statiConfig, oggi, modifica, onOpen, onStato, onSposta, onMilestone }) {
   const chiuso = STATI_CHIUSI.includes(plan.stato)
   const scadenza = plan.data_scadenza ? String(plan.data_scadenza).slice(0, 10) : ''
-  const inRitardo = !chiuso && scadenza && scadenza < oggi
+  const etichetta = etichettaScadenza(scadenza, oggi, chiuso)
   const etichetteStato = statiConfig.map(stato => stato.label)
   const opzioniStato = plan.stato && !etichetteStato.includes(plan.stato) ? [plan.stato, ...etichetteStato] : etichetteStato
   const allegati = Array.isArray(plan.allegati) ? plan.allegati.length : 0
@@ -257,7 +274,7 @@ function RigaAttivita({ plan, steps, statiConfig, oggi, modifica, onOpen, onStat
       >
         {opzioniStato.map(stato => <option key={stato} value={stato}>{stato}</option>)}
       </select>
-      <div className={inRitardo ? 'font-medium text-red-600' : 'text-gray-700'}>{scadenza ? formatData(scadenza) : 'Da definire'}</div>
+      <div className={etichetta?.rosso ? 'font-medium text-red-600' : 'text-gray-700'} title={scadenza ? formatData(scadenza) : undefined}>{etichetta ? etichetta.testo : 'Da definire'}</div>
       <div className="flex items-center gap-1 text-xs text-gray-500">
         {allegati > 0 && <FileText size={13} />}
         {allegati > 0 ? allegati : null}
@@ -438,7 +455,8 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
 
   const gantt = useMemo(() => normalizzaGantt(kaizen?.gant_master_plan), [kaizen?.gant_master_plan])
   const steps = gantt.steps
-  const oggi = new Date().toISOString().slice(0, 10)
+  const adesso = new Date()
+  const oggi = `${adesso.getFullYear()}-${String(adesso.getMonth() + 1).padStart(2, '0')}-${String(adesso.getDate()).padStart(2, '0')}`
 
   const caricaPlans = async () => {
     setCaricamento(true)
