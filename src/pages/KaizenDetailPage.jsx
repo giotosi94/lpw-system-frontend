@@ -1789,7 +1789,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
             <h3 className="font-bold text-lg">
               {isProgetto ? 'Kaizen collegati al progetto' : 'Quick Kaizen del progetto'} {kaizenNumero}
             </h3>
-            <p className="text-xs text-gray-500">
+            <p className={`text-xs text-gray-500 ${isProgetto ? 'hidden' : ''}`}>
               {figli.length === 0
                 ? `Nessun ${nomeFiglio} ancora collegato a questo progetto`
                 : `${figli.length} ${nomeFiglio} ${figli.length === 1 ? 'collegato' : 'collegati'} a questo ${kaizenLivello}`}
