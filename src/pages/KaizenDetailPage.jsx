@@ -23,6 +23,7 @@ import { useAuth } from '../context/AuthContext'
 import { usePagePermissions } from '../context/pagePermissions'
 import ParetoChart from '../components/pillar/ParetoChart'
 import WasteReworkPareto from '../components/kaizen/WasteReworkPareto'
+import ProgettoView from '../components/kaizen/ProgettoView'
 
 
 function macchineDiLinea(linea) {
@@ -54,12 +55,13 @@ function perditeDiCategoria(perdite, categorie, categoriaLabel) {
   return perdite.filter(item => item.parent_id === categoria._id)
 }
 
-const LIVELLI = ['Quick', 'Standard', 'Major']
+const LIVELLI = ['Quick', 'Standard', 'Major', 'Progetto']
 
 const livelloConfig = {
   Quick: { Icon: Zap, color: '#10b981', label: 'Quick Kaizen', desc: 'Risoluzione rapida' },
   Standard: { Icon: BarChart3, color: '#3b82f6', label: 'Standard Kaizen', desc: 'Progetto strutturato' },
   Major: { Icon: Trophy, color: '#8b5cf6', label: 'Major Kaizen', desc: 'Iniziativa Pillar' },
+  Progetto: { Icon: Target, color: '#0f766e', label: 'Progetto', desc: 'Più Kaizen collegati' },
 }
 
 function getLivelloFromKaizen(kaizen) {
@@ -68,6 +70,7 @@ function getLivelloFromKaizen(kaizen) {
   if (kaizen.tipo?.includes('Quick')) return 'Quick'
   if (kaizen.tipo?.includes('Standard')) return 'Standard'
   if (kaizen.tipo?.includes('Major')) return 'Major'
+  if (kaizen.tipo?.includes('Progetto')) return 'Progetto'
   return 'Quick'
 }
 
@@ -88,6 +91,9 @@ function buildTabsForLivello(livello, isAdmin) {
     return quickTabs
   }
 
+  if (livello === 'Progetto') {
+    return [{ id: 'progetto', label: 'Progetto' }]
+  }
   const projectTabs = [
     { id: 'setup', label: 'Ambito & Team' },
     { id: 'loss', label: 'Loss Deployment' },
@@ -339,6 +345,26 @@ const [reparti, setReparti] = useState([])
     }
   }
 
+  const saveGanttProgetto = async (ganttData) => {
+    try {
+      await api.put(`/kaizens/${id}`, { gant_master_plan: ganttData })
+      setKaizen(current => (current ? { ...current, gant_master_plan: ganttData } : current))
+      setSavedSnapshot(previous => {
+        try {
+          const parsed = JSON.parse(previous)
+          parsed.gant_master_plan = ganttData
+          return JSON.stringify(parsed)
+        } catch {
+          return previous
+        }
+      })
+      return true
+    } catch (err) {
+      console.error(err)
+      return false
+    }
+  }
+
   const riapriKaizen = async () => {
     if (!confirm(`Riaprire il Kaizen "${kaizen.numero}"?\n\nLo stato tornerà a "Aperto" e sarà nuovamente modificabile.`)) return
     try {
@@ -400,7 +426,7 @@ const [reparti, setReparti] = useState([])
 
   if (!kaizen) return <div className="text-center py-8">Caricamento...</div>
 
-  if (!canViewKaizenType(livelloAttuale)) {
+  if (!canViewKaizenType(livelloAttuale === 'Progetto' ? 'Standard' : livelloAttuale)) {
     return (
       <div className="max-w-md mx-auto mt-16 text-center space-y-3">
         <h1 className="text-lg font-semibold">{livelloConfig[livelloAttuale]?.label || 'Kaizen'} non disponibile per il tuo ruolo</h1>
@@ -495,6 +521,7 @@ const [reparti, setReparti] = useState([])
           </div>
         </div>
         </div>
+        {tabs.length > 1 && (
         <nav aria-label="Sezioni del Kaizen" className="flex flex-wrap gap-2 border-t border-white/15 bg-primary px-3 py-3 sm:px-4">
           {tabs.map(tab => (
             <button
@@ -508,6 +535,7 @@ const [reparti, setReparti] = useState([])
             </button>
           ))}
         </nav>
+        )}
       </header>
 
       {/* Banner Kaizen chiuso */}
@@ -573,7 +601,7 @@ const [reparti, setReparti] = useState([])
             <BarChart3 size={22} className="text-blue-600 flex-shrink-0" />
             <div>
               <div className="text-sm font-semibold text-blue-900">
-                Questo Quick Kaizen fa parte del progetto {parentKaizen.numero}
+                Questo {livelloAttuale} Kaizen fa parte del progetto {parentKaizen.numero}
               </div>
               <div className="text-xs text-blue-700">
                 {parentKaizen.titolo || 'Progetto Standard'}
@@ -593,6 +621,45 @@ const [reparti, setReparti] = useState([])
 
       {/* Wrapper che disabilita tutti i campi quando isLocked */}
       <fieldset disabled={isLocked} className={`min-w-0 rounded-lg border border-gray-200 bg-white p-3 sm:p-5 ${isLocked ? 'opacity-90 pointer-events-none' : ''}`}>
+
+      {livelloAttuale === 'Progetto' ? (
+        <ProgettoView
+          kaizen={kaizen}
+          setKaizen={setKaizen}
+          kaizenId={id}
+          onSaveGantt={saveGanttProgetto}
+          collegati={
+            <FigliTab
+              kaizenId={id}
+              kaizenNumero={kaizen.numero}
+              kaizenLivello={livelloAttuale}
+              kaizenReparto={kaizen.reparto}
+              kaizenLinea={kaizen.linea}
+              onUpdate={() => {}}
+            />
+          }
+          analisi={
+            <LossPareto
+              value={kaizen.loss_pareto?.items || []}
+              onChange={(items) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, items } }))}
+              config={kaizen.loss_pareto?.waste_config}
+              onConfigChange={(waste_config) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, waste_config } }))}
+            />
+          }
+          anagrafica={
+            <KaizenProjectData
+              kaizen={kaizen}
+              reparti={reparti}
+              pillars={pillars}
+              categorie={configs.categorie_perdita || []}
+              perdite={perditeKaizen}
+              locked={isLocked}
+              onSave={saveProjectData}
+            />
+          }
+        />
+      ) : (
+      <>
 
       {activeTab === 'setup' && (
         <div className="space-y-6">
@@ -1123,6 +1190,9 @@ locked={isLocked}
         </div>
       )}
 
+      </>
+      )}
+
       </fieldset>
 
             {showUnsavedPrompt && (
@@ -1512,6 +1582,9 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
   const [loadingQuick, setLoadingQuick] = useState(false)
   const [quickSearch, setQuickSearch] = useState('')
   const [apByChild, setApByChild] = useState({})
+  const isProgetto = kaizenLivello === 'Progetto'
+  const nomeFiglio = isProgetto ? 'Kaizen' : 'Quick Kaizen'
+  const [nuovoLivello, setNuovoLivello] = useState('Quick')
 
   useEffect(() => { loadFigli() }, [kaizenId])
 
@@ -1551,8 +1624,8 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
     try {
       const res = await api.post('/kaizens/', {
         titolo: newTitolo,
-        livello: 'Quick',
-        tipo: 'Quick Kaizen',
+        livello: nuovoLivello,
+        tipo: `${nuovoLivello} Kaizen`,
         reparto: kaizenReparto || '',
         linea: kaizenLinea || '',
         parent_kaizen_id: kaizenId,
@@ -1561,7 +1634,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
       setShowCreateModal(false)
       loadFigli()
       onUpdate?.()
-      alert(`Quick Kaizen ${res.data?.numero} creato e collegato a ${kaizenNumero}.`)
+      alert(`${nuovoLivello} Kaizen ${res.data?.numero} creato e collegato a ${kaizenNumero}.`)
     } catch (err) {
       console.error(err)
       alert('Errore durante la creazione: ' + (err.response?.data?.detail || err.message))
@@ -1573,23 +1646,29 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
     setLoadingQuick(true)
 
     try {
-      const res = await api.get('/kaizens/', {
-        params: {
-          livello: 'Quick',
-          parent_kaizen_id: 'null',
-        },
-      })
+      const livelliDaCercare = isProgetto ? ['Quick', 'Standard'] : ['Quick']
+      const risposte = await Promise.all(
+        livelliDaCercare.map(livello =>
+          api.get('/kaizens/', {
+            params: {
+              livello,
+              parent_kaizen_id: 'null',
+            },
+          })
+        )
+      )
+      const trovati = risposte.flatMap(res => res.data || [])
 
       const currentChildIds = new Set(figli.map(child => child._id))
 
       setQuickDisponibili(
-        (res.data || []).filter(quick => !currentChildIds.has(quick._id))
+        trovati.filter(quick => !currentChildIds.has(quick._id))
       )
     } catch (err) {
       console.error('Errore caricamento Quick Kaizen disponibili:', err)
       setQuickDisponibili([])
       alert(
-        'Errore durante il caricamento dei Quick Kaizen: ' +
+        `Errore durante il caricamento dei ${nomeFiglio}: ` +
         (err.response?.data?.detail || err.message)
       )
     } finally {
@@ -1629,7 +1708,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
   }
   
   const scollegaFiglio = async (childId, childNumero) => {
-    if (!confirm(`Scollegare ${childNumero} da ${kaizenNumero}?\n\nIl Quick Kaizen rimane in vita ma non sarà più collegato a questo progetto.`)) return
+    if (!confirm(`Scollegare ${childNumero} da ${kaizenNumero}?\n\nIl Kaizen rimane in vita ma non sarà più collegato a questo progetto.`)) return
     try {
       await api.delete(`/kaizens/${kaizenId}/link-child/${childId}`)
       loadFigli()
@@ -1707,12 +1786,12 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
         <div className="flex justify-between items-center gap-3">
           <div>
             <h3 className="font-bold text-lg">
-              Quick Kaizen del progetto {kaizenNumero}
+              {isProgetto ? 'Kaizen collegati al progetto' : 'Quick Kaizen del progetto'} {kaizenNumero}
             </h3>
             <p className="text-xs text-gray-500">
               {figli.length === 0
-                ? 'Nessun Quick Kaizen ancora collegato a questo progetto'
-                : `${figli.length} Quick Kaizen ${figli.length === 1 ? 'collegato' : 'collegati'} a questo ${kaizenLivello}`}
+                ? `Nessun ${nomeFiglio} ancora collegato a questo progetto`
+                : `${figli.length} ${nomeFiglio} ${figli.length === 1 ? 'collegato' : 'collegati'} a questo ${kaizenLivello}`}
             </p>
           </div>
 
@@ -1722,7 +1801,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
               onClick={openLinkModal}
               className="border border-primary text-primary px-4 py-2 rounded-lg hover:bg-blue-50 text-sm font-medium whitespace-nowrap"
             >
-              Collega Quick esistente
+              Collega {isProgetto ? 'Kaizen' : 'Quick'} esistente
             </button>
 
             <button
@@ -1730,7 +1809,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
               onClick={() => setShowCreateModal(true)}
               className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-light text-sm font-medium whitespace-nowrap"
             >
-              Crea Quick Kaizen
+              Crea {nomeFiglio}
             </button>
           </div>
         </div>
@@ -1740,7 +1819,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl w-full max-w-md shadow-2xl">
             <div className="bg-green-600 text-white px-5 py-3 rounded-t-xl flex justify-between items-center">
-              <h2 className="text-lg font-bold">Crea Quick Kaizen</h2>
+              <h2 className="text-lg font-bold">Crea {nomeFiglio}</h2>
               <button onClick={() => setShowCreateModal(false)} className="hover:bg-white hover:bg-opacity-20 p-1 rounded">
                 <X size={20} />
               </button>
@@ -1765,12 +1844,26 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
                 />
               </div>
 
+              {isProgetto && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">Tipo</label>
+                  <select
+                    value={nuovoLivello}
+                    onChange={(e) => setNuovoLivello(e.target.value)}
+                    className="w-full border rounded-lg px-3 py-2"
+                  >
+                    <option value="Quick">Quick Kaizen</option>
+                    <option value="Standard">Standard Kaizen</option>
+                  </select>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button onClick={() => setShowCreateModal(false)} className="px-4 py-2 border rounded-lg" disabled={creating}>
                   Annulla
                 </button>
                 <button onClick={createFiglio} disabled={creating} className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">
-                  {creating ? 'Creazione...' : 'Crea Quick Kaizen'}
+                  {creating ? 'Creazione...' : `Crea ${nomeFiglio}`}
                 </button>
               </div>
             </div>
@@ -1784,11 +1877,11 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
             <div className="bg-primary text-white px-5 py-4 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-bold">
-                  Collega Quick Kaizen esistente
+                  Collega {nomeFiglio} esistente
                 </h2>
 
                 <p className="text-xs text-white text-opacity-80 mt-1">
-                  Verranno mostrati soltanto i Quick Kaizen non collegati ad altri progetti.
+                  Verranno mostrati soltanto i Kaizen non collegati ad altri progetti.
                 </p>
               </div>
 
@@ -1814,14 +1907,14 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
 
               {loadingQuick ? (
                 <div className="py-12 text-center text-sm text-gray-400">
-                  Caricamento Quick Kaizen...
+                  Caricamento Kaizen...
                 </div>
               ) : quickDisponibiliFiltrati.length === 0 ? (
                 <div className="border-2 border-dashed border-gray-200 rounded-lg py-12 text-center">
                   <Zap size={28} className="mx-auto text-gray-300 mb-2" />
 
                   <div className="text-sm font-medium text-gray-600">
-                    Nessun Quick Kaizen disponibile
+                    Nessun Kaizen disponibile
                   </div>
 
                   <div className="text-xs text-gray-400 mt-1">
@@ -1910,12 +2003,12 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
         <div className="bg-white rounded-xl shadow p-8 text-center text-gray-400">Caricamento...</div>
       ) : figli.length === 0 ? (
         <div className="bg-white rounded-xl shadow p-12 text-center">
-          <h3 className="text-lg font-semibold mb-1">Nessun Quick Kaizen ancora</h3>
+          <h3 className="text-lg font-semibold mb-1">Nessun {nomeFiglio} ancora</h3>
           <p className="text-sm text-gray-500 mb-4">
-            Un {kaizenLivello} Kaizen può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.
+            {isProgetto ? 'Un Progetto raccoglie Quick e Standard Kaizen, uno per ogni parte del lavoro.' : `Un ${kaizenLivello} Kaizen può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.`}
           </p>
           <button onClick={() => setShowCreateModal(true)} className="text-primary hover:underline">
-            Crea il primo Quick Kaizen
+            Crea il primo {nomeFiglio}
           </button>
         </div>
       ) : (
@@ -1998,7 +2091,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
                     onClick={() => openChild(child._id)}
                     className="text-xs px-3 py-1.5 bg-blue-50 hover:bg-blue-100 rounded text-blue-700 flex-1 text-center font-medium"
                   >
-                    Apri Quick Kaizen
+                    Apri {nomeFiglio}
                   </button>
 
                   <button
