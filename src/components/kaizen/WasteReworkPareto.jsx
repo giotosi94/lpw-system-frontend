@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Upload } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -18,11 +18,11 @@ const RAGGRUPPAMENTI = [
 const FILTRI_INIZIALI = {
   raggruppa_per: 'desc_comp',
   tipo: '',
-  desc_comp: '',
-  prodotto: '',
+  desc_comp: [],
+  prodotto: [],
   logica: 'and',
-  chiave: '',
-  linea: '',
+  chiave: [],
+  linea: [],
   reparto: [],
   mese_da: '',
   mese_a: '',
@@ -52,6 +52,18 @@ const formatData = (valore) => {
   })
 }
 
+const CAMPI_SELEZIONE = ['desc_comp', 'prodotto', 'chiave', 'linea']
+const MAX_VISIBILI = 150
+
+function normalizzaFiltri(salvati) {
+  const filtri = { ...FILTRI_INIZIALI, ...(salvati || {}) }
+  CAMPI_SELEZIONE.forEach(campo => {
+    if (!Array.isArray(filtri[campo])) filtri[campo] = []
+  })
+  if (!Array.isArray(filtri.reparto)) filtri.reparto = []
+  return filtri
+}
+
 function costruisciParametri(filtri) {
   const params = {
     raggruppa_per: filtri.raggruppa_per,
@@ -59,10 +71,10 @@ function costruisciParametri(filtri) {
     top: filtri.top,
   }
   if (filtri.tipo) params.tipo = filtri.tipo
-  if (filtri.desc_comp.trim()) params.desc_comp = filtri.desc_comp.trim()
-  if (filtri.prodotto.trim()) params.prodotto = filtri.prodotto.trim()
-  if (filtri.chiave.trim()) params.chiave = filtri.chiave.trim()
-  if (filtri.linea.trim()) params.linea = filtri.linea.trim()
+  if (filtri.desc_comp.length > 0) params.desc_comp_sel = filtri.desc_comp.join('||')
+  if (filtri.prodotto.length > 0) params.prodotto_sel = filtri.prodotto.join('||')
+  if (filtri.chiave.length > 0) params.chiave_sel = filtri.chiave.join('||')
+  if (filtri.linea.length > 0) params.linea_sel = filtri.linea.join('||')
   if (filtri.reparto.length > 0) params.reparto = filtri.reparto.join(',')
   if (filtri.mese_da) params.mese_da = filtri.mese_da
   if (filtri.mese_a) params.mese_a = filtri.mese_a
@@ -79,11 +91,129 @@ function Campo({ label, children, hint }) {
   )
 }
 
+function MultiSelect({ options, value, onChange, placeholder }) {
+  const [aperto, setAperto] = useState(false)
+  const [ricerca, setRicerca] = useState('')
+  const [soloSelezionati, setSoloSelezionati] = useState(false)
+  const contenitore = useRef(null)
+
+  useEffect(() => {
+    if (!aperto) return undefined
+    const chiudiFuori = (evento) => {
+      if (contenitore.current && !contenitore.current.contains(evento.target)) setAperto(false)
+    }
+    const chiudiConEsc = (evento) => {
+      if (evento.key === 'Escape') setAperto(false)
+    }
+    document.addEventListener('mousedown', chiudiFuori)
+    document.addEventListener('keydown', chiudiConEsc)
+    return () => {
+      document.removeEventListener('mousedown', chiudiFuori)
+      document.removeEventListener('keydown', chiudiConEsc)
+    }
+  }, [aperto])
+
+  const selezionati = useMemo(() => new Set(value), [value])
+
+  const risultati = useMemo(() => {
+    const termine = ricerca.trim().toLowerCase()
+    let elenco = options
+    if (termine) elenco = elenco.filter(opzione => opzione.toLowerCase().includes(termine))
+    if (soloSelezionati) elenco = elenco.filter(opzione => selezionati.has(opzione))
+    return elenco
+  }, [options, ricerca, soloSelezionati, selezionati])
+
+  const visibili = risultati.slice(0, MAX_VISIBILI)
+
+  const alterna = (opzione) => {
+    onChange(selezionati.has(opzione) ? value.filter(v => v !== opzione) : [...value, opzione])
+  }
+
+  const selezionaRisultati = () => onChange(Array.from(new Set([...value, ...risultati])))
+
+  const deselezionaRisultati = () => {
+    const daTogliere = new Set(risultati)
+    onChange(value.filter(v => !daTogliere.has(v)))
+  }
+
+  const riepilogo = value.length === 0
+    ? placeholder
+    : value.length === 1
+      ? value[0]
+      : `${value.length} selezionati`
+
+  return (
+    <div ref={contenitore} className="relative">
+      <div className="flex w-full items-center rounded-lg border bg-white">
+        <button
+          type="button"
+          onClick={() => setAperto(prec => !prec)}
+          aria-expanded={aperto}
+          title={value.join(', ')}
+          className={`min-w-0 flex-1 truncate px-3 py-2 text-left text-sm ${value.length === 0 ? 'text-gray-400' : 'text-gray-800'}`}
+        >
+          {riepilogo}
+        </button>
+        {value.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            aria-label="Rimuovi tutte le selezioni"
+            className="px-2 py-2 text-sm text-gray-400 hover:text-gray-700"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      {aperto && (
+        <div className="absolute left-0 right-0 z-30 mt-1 rounded-lg border bg-white shadow-lg">
+          <div className="space-y-2 border-b p-2">
+            <input
+              autoFocus
+              value={ricerca}
+              onChange={(e) => setRicerca(e.target.value)}
+              placeholder="Cerca..."
+              className="w-full rounded-lg border px-3 py-1.5 text-sm"
+            />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button type="button" onClick={selezionaRisultati} className="rounded border px-2 py-1 text-gray-600 hover:border-primary hover:text-primary">
+                {ricerca.trim() ? `Seleziona i risultati (${risultati.length})` : 'Seleziona tutti'}
+              </button>
+              <button type="button" onClick={deselezionaRisultati} className="rounded border px-2 py-1 text-gray-600 hover:border-primary hover:text-primary">
+                Deseleziona
+              </button>
+              <label className="ml-auto flex items-center gap-1 text-gray-600">
+                <input type="checkbox" checked={soloSelezionati} onChange={(e) => setSoloSelezionati(e.target.checked)} />
+                Solo selezionati ({value.length})
+              </label>
+            </div>
+          </div>
+          <ul className="max-h-60 overflow-y-auto py-1">
+            {visibili.map(opzione => (
+              <li key={opzione}>
+                <label className="flex cursor-pointer items-start gap-2 px-3 py-1.5 text-sm hover:bg-gray-50">
+                  <input type="checkbox" checked={selezionati.has(opzione)} onChange={() => alterna(opzione)} className="mt-0.5" />
+                  <span className="min-w-0 break-words">{opzione}</span>
+                </label>
+              </li>
+            ))}
+            {risultati.length === 0 && <li className="px-3 py-2 text-xs text-gray-400">Nessun risultato</li>}
+            {risultati.length > MAX_VISIBILI && (
+              <li className="px-3 py-2 text-xs text-gray-400">Mostrati {MAX_VISIBILI} di {risultati.length}: affina la ricerca</li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function WasteReworkPareto({ items = [], config, onApply, onConfigChange }) {
   const { isAdmin } = useAuth()
-  const [filtri, setFiltri] = useState(() => ({ ...FILTRI_INIZIALI, ...(config?.filtri || {}) }))
+  const [filtri, setFiltri] = useState(() => normalizzaFiltri(config?.filtri))
   const [info, setInfo] = useState(null)
-  const [opzioni, setOpzioni] = useState({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [] })
+  const [opzioni, setOpzioni] = useState({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [], prodotti: [] })
   const [dati, setDati] = useState(null)
   const [caricamento, setCaricamento] = useState(false)
   const [errore, setErrore] = useState('')
@@ -99,7 +229,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
         api.get('/waste-rework/opzioni'),
       ])
       setInfo(infoRes.data)
-      setOpzioni({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [], ...opzioniRes.data })
+      setOpzioni({ desc_comp: [], reparti: [], mesi: [], chiavi: [], linee: [], prodotti: [], ...opzioniRes.data })
     } catch (err) {
       setInfo({ sincronizzato: false })
       setErrore(err.response?.data?.detail || 'Impossibile leggere i dati Waste & Rework')
@@ -195,7 +325,13 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
 
   const azzera = () => setFiltri({ ...FILTRI_INIZIALI })
 
-  const soloNocciole = () => setFiltri(prec => ({ ...prec, desc_comp: 'NOCC', raggruppa_per: 'desc_comp' }))
+  const soloNocciole = () => setFiltri(prec => ({
+    ...prec,
+    desc_comp: opzioni.desc_comp.map(d => d.desc_comp).filter(nome => /NOCC/i.test(nome)),
+    raggruppa_per: 'desc_comp',
+  }))
+
+  const opzioniDescComp = useMemo(() => opzioni.desc_comp.map(d => d.desc_comp), [opzioni.desc_comp])
 
   const conProduzione = dati?.elementi?.some(e => e.pct_su_prodotto !== undefined)
 
@@ -272,37 +408,14 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 <option value="SCA">Solo scarto (SCA)</option>
               </select>
             </Campo>
-            <Campo label="Linea (centro di lavoro)" hint="Parte del testo. Più termini separati da virgola.">
-              <input
-                value={filtri.linea}
-                onChange={(e) => aggiorna('linea', e.target.value)}
-                list="wr-linee"
-                placeholder="es. BINDLER 18"
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-              />
-              <datalist id="wr-linee">
-                {opzioni.linee.map(l => <option key={l} value={l} />)}
-              </datalist>
+            <Campo label="Linea (centro di lavoro)" hint="Una o più linee.">
+              <MultiSelect options={opzioni.linee} value={filtri.linea} onChange={(v) => aggiorna('linea', v)} placeholder="Tutte le linee" />
             </Campo>
-            <Campo label="Tipologia (Desc comp)" hint="Parte del testo. Più termini separati da virgola.">
-              <input
-                value={filtri.desc_comp}
-                onChange={(e) => aggiorna('desc_comp', e.target.value)}
-                list="wr-desc"
-                placeholder="es. NOCC"
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-              />
-              <datalist id="wr-desc">
-                {opzioni.desc_comp.map(d => <option key={d.desc_comp} value={d.desc_comp} />)}
-              </datalist>
+            <Campo label="Tipologia (Desc comp)" hint="Una o più tipologie.">
+              <MultiSelect options={opzioniDescComp} value={filtri.desc_comp} onChange={(v) => aggiorna('desc_comp', v)} placeholder="Tutte le tipologie" />
             </Campo>
-            <Campo label="Prodotto (descrizione)" hint="Parte del testo. Più termini separati da virgola.">
-              <input
-                value={filtri.prodotto}
-                onChange={(e) => aggiorna('prodotto', e.target.value)}
-                placeholder="es. NOCCIOR"
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-              />
+            <Campo label="Prodotto (descrizione)" hint="Uno o più prodotti.">
+              <MultiSelect options={opzioni.prodotti} value={filtri.prodotto} onChange={(v) => aggiorna('prodotto', v)} placeholder="Tutti i prodotti" />
             </Campo>
             <Campo label="Tipologia e prodotto">
               <div className="flex gap-2">
@@ -319,17 +432,8 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 ))}
               </div>
             </Campo>
-            <Campo label="Famiglia prodotto (chiave)">
-              <input
-                value={filtri.chiave}
-                onChange={(e) => aggiorna('chiave', e.target.value)}
-                list="wr-chiavi"
-                placeholder="es. BOULE LATTE LINDOR"
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-              />
-              <datalist id="wr-chiavi">
-                {opzioni.chiavi.map(c => <option key={c} value={c} />)}
-              </datalist>
+            <Campo label="Famiglia prodotto (chiave)" hint="Una o più famiglie.">
+              <MultiSelect options={opzioni.chiavi} value={filtri.chiave} onChange={(v) => aggiorna('chiave', v)} placeholder="Tutte le famiglie" />
             </Campo>
             <Campo label="Periodo dal">
               <select
