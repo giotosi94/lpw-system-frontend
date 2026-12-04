@@ -366,7 +366,25 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
   )
 }
 
-export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt, collegati, analisi, anagrafica }) {
+export function SezioneDati({ kaizen, setKaizen, allegati, apertaDefault = false }) {
+  const nFile = Array.isArray(kaizen?.lavagna_documenti) ? kaizen.lavagna_documenti.length : 0
+  return (
+    <Sezione titolo="Dati" apertaDefault={apertaDefault} riepilogo={nFile > 0 ? `${nFile} file` : undefined}>
+      <div className="space-y-4">
+        <textarea
+          value={kaizen?.lavagna || ''}
+          onChange={(e) => setKaizen(prev => ({ ...prev, lavagna: e.target.value }))}
+          aria-label="Dati"
+          rows={8}
+          className="w-full rounded-lg border px-3 py-2 text-sm"
+        />
+        {allegati}
+      </div>
+    </Sezione>
+  )
+}
+
+export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt, collegati, allegati, anagrafica }) {
   const { user } = useAuth()
   const { configs } = useAllConfigurations()
   const statiConfig = configs?.stato_ap || []
@@ -530,7 +548,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const completate = plans.filter(plan => STATI_CHIUSI.includes(plan.stato)).length
   const filtriAttivi = Boolean(filtri.testo || filtri.responsabile || filtri.stato || filtri.mie)
   const attivitaGantt = useMemo(() => attivitaPerGantt(plans, steps), [plans, steps])
-  const nPareto = Array.isArray(kaizen?.loss_pareto?.items) ? kaizen.loss_pareto.items.length : 0
 
   const handlers = {
     onOpen: setSelezionato,
@@ -566,9 +583,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
         <CardTesto titolo="Prossima decisione" valore={prossimaDecisione} onChange={(valore) => scrivi({ prossima_decisione: valore })} />
       </div>
 
-      <Sezione titolo="Dati e Pareto" apertaDefault={false} riepilogo={nPareto > 0 ? `${nPareto} voci nel Pareto` : undefined}>
-        {analisi}
-      </Sezione>
+      <SezioneDati kaizen={kaizen} setKaizen={setKaizen} allegati={allegati} />
 
       <section className="min-w-0 rounded-xl border bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center gap-2">
