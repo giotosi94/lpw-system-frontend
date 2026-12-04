@@ -406,8 +406,6 @@ function BloccoGruppo({ titolo, colore, step, plans, aperto, onToggle, onAdd, on
 
 export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filtriAttivi, handlers }) {
   const [chiusi, setChiusi] = useState({})
-  const [nuovo, setNuovo] = useState(false)
-  const [nome, setNome] = useState('')
   const alterna = (chiave) => setChiusi(prec => ({ ...prec, [chiave]: !prec[chiave] }))
   const righe = (plans) => plans.map(plan => (
     <RigaAttivita
@@ -423,16 +421,6 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
     />
   ))
   const vuota = (testo) => <div className="border-t px-3 py-3 text-center text-xs text-gray-400">{testo}</div>
-  const totale = gruppi.reduce((somma, gruppo) => somma + gruppo.plans.length, 0) + orfane.length
-
-  const creaGruppo = async () => {
-    const ok = await handlers.onNuovoGruppo(nome.trim())
-    if (ok !== false) {
-      setNome('')
-      setNuovo(false)
-    }
-  }
-
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border">
@@ -475,33 +463,6 @@ export function TabellaAttivita({ gruppi, orfane, steps, statiConfig, oggi, filt
           )}
         </div>
       </div>
-
-      {nuovo ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            autoFocus
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') creaGruppo(); if (e.key === 'Escape') setNuovo(false) }}
-            placeholder="Nome del gruppo"
-            aria-label="Nome del nuovo gruppo"
-            className="min-w-[200px] flex-1 rounded-lg border px-3 py-2 text-sm"
-          />
-          <button type="button" onClick={creaGruppo} disabled={!nome.trim()} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
-            Crea gruppo
-          </button>
-          <button type="button" onClick={() => { setNuovo(false); setNome('') }} className="rounded-lg border px-4 py-2 text-sm text-gray-600">
-            Annulla
-          </button>
-        </div>
-      ) : (
-        <button type="button" onClick={() => setNuovo(true)} className="flex items-center gap-1 rounded-lg border bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:border-primary">
-          <Plus size={14} /> Nuovo gruppo
-        </button>
-      )}
-      {totale === 0 && gruppi.length === 0 && (
-        <p className="text-xs text-gray-400">I gruppi sono aree di lavoro libere: sono le stesse righe del Master Plan.</p>
-      )}
     </div>
   )
 }
@@ -519,6 +480,8 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
   const [filtri, setFiltri] = useState(FILTRI_VUOTI)
   const [form, setForm] = useState(null)
   const [selezionato, setSelezionato] = useState(null)
+  const [nuovoGruppoAperto, setNuovoGruppoAperto] = useState(false)
+  const [nomeGruppo, setNomeGruppo] = useState('')
 
   const gantt = useMemo(() => normalizzaGantt(kaizen?.gant_master_plan), [kaizen?.gant_master_plan])
   const steps = gantt.steps
@@ -574,6 +537,14 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
       completed: { start: null, end: null },
     }
     return salvaGantt({ ...gantt, steps: [...steps, step] }, 'Errore nella creazione del gruppo')
+  }
+
+  const creaGruppo = async () => {
+    const ok = await nuovoGruppo(nomeGruppo.trim())
+    if (ok !== false) {
+      setNomeGruppo('')
+      setNuovoGruppoAperto(false)
+    }
   }
 
   const rinominaGruppo = (stepId, nome) =>
@@ -722,9 +693,37 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
               </button>
             ))}
           </div>
-          <span className="text-xs italic text-gray-500">Stesse attività, viste diverse</span>
           {vista === 'tabella' && plans.length > 0 && <span className="text-xs text-gray-500">{completate} di {plans.length} completate</span>}
+          {vista === 'tabella' && (
+            <button
+              type="button"
+              onClick={() => setNuovoGruppoAperto(prec => !prec)}
+              aria-expanded={nuovoGruppoAperto}
+              className="ml-auto flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-light"
+            >
+              <Plus size={14} /> Nuovo gruppo
+            </button>
+          )}
         </div>
+
+        {vista === 'tabella' && nuovoGruppoAperto && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input
+              autoFocus
+              value={nomeGruppo}
+              onChange={(e) => setNomeGruppo(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') creaGruppo(); if (e.key === 'Escape') { setNuovoGruppoAperto(false); setNomeGruppo('') } }}
+              aria-label="Nome del nuovo gruppo"
+              className="min-w-[200px] flex-1 rounded-lg border px-3 py-2 text-sm"
+            />
+            <button type="button" onClick={creaGruppo} disabled={!nomeGruppo.trim()} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
+              Crea gruppo
+            </button>
+            <button type="button" onClick={() => { setNuovoGruppoAperto(false); setNomeGruppo('') }} className="rounded-lg border px-4 py-2 text-sm text-gray-600">
+              Annulla
+            </button>
+          </div>
+        )}
 
         {errore && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{errore}</div>}
 
