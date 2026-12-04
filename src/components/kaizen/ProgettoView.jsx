@@ -256,8 +256,8 @@ function RigaAttivita({ plan, steps, statiConfig, oggi, modifica, onOpen, onStat
       </select>
       <div className={inRitardo ? 'font-medium text-red-600' : 'text-gray-700'}>{scadenza ? formatData(scadenza) : 'Da definire'}</div>
       <div className="flex items-center gap-1 text-xs text-gray-500">
-        <FileText size={13} />
-        {allegati > 0 ? allegati : '-'}
+        {allegati > 0 && <FileText size={13} />}
+        {allegati > 0 ? allegati : null}
       </div>
       {modifica && (
         <select
