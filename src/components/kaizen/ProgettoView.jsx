@@ -31,7 +31,7 @@ const TIPI_VOCE = [
   { value: 'vincolo', label: 'Vincolo', badge: 'bg-gray-200 text-gray-700' },
 ]
 
-const FILTRI_VUOTI = { testo: '', responsabile: '', stato: '', mie: false }
+const FILTRI_VUOTI = { testo: '', responsabile: '', stato: '' }
 
 const COLONNE = 'grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem]'
 const COLONNE_MODIFICA = 'grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_9rem_6.5rem_4rem_8rem]'
@@ -79,16 +79,12 @@ export function raggruppaAttivita(plans, steps) {
   }
 }
 
-export function filtraAttivita(plans, filtri, userId) {
+export function filtraAttivita(plans, filtri) {
   const testo = (filtri.testo || '').trim().toLowerCase()
   return plans.filter(plan => {
     if (testo && !`${plan.numero || ''} ${plan.titolo || ''}`.toLowerCase().includes(testo)) return false
     if (filtri.responsabile && plan.responsabile !== filtri.responsabile) return false
     if (filtri.stato && plan.stato !== filtri.stato) return false
-    if (filtri.mie) {
-      const mio = plan.responsabile_id === userId || (plan.partecipanti || []).some(item => item.id === userId)
-      if (!userId || !mio) return false
-    }
     return true
   })
 }
@@ -565,11 +561,11 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
     await caricaPlans()
   }
 
-  const filtrate = useMemo(() => filtraAttivita(plans, filtri, user?.id), [plans, filtri, user?.id])
+  const filtrate = useMemo(() => filtraAttivita(plans, filtri), [plans, filtri])
   const { gruppi, orfane } = useMemo(() => raggruppaAttivita(filtrate, steps), [filtrate, steps])
   const responsabili = useMemo(() => [...new Set(plans.map(plan => plan.responsabile).filter(Boolean))].sort(), [plans])
   const completate = plans.filter(plan => STATI_CHIUSI.includes(plan.stato)).length
-  const filtriAttivi = Boolean(filtri.testo || filtri.responsabile || filtri.stato || filtri.mie)
+  const filtriAttivi = Boolean(filtri.testo || filtri.responsabile || filtri.stato)
   const attivitaGantt = useMemo(() => attivitaPerGantt(plans, steps), [plans, steps])
 
   const handlers = {
@@ -616,7 +612,7 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
                 type="button"
                 onClick={() => setModificaGruppi(prec => !prec)}
                 aria-pressed={modificaGruppi}
-                className={`rounded-lg border px-3 py-2 text-sm font-medium ${modificaGruppi ? 'border-primary bg-primary text-white' : 'bg-white text-gray-700 hover:border-primary'}`}
+                className="text-xs text-gray-500 underline hover:text-primary"
               >
                 {modificaGruppi ? 'Fine modifica' : 'Modifica gruppi'}
               </button>
@@ -671,10 +667,6 @@ export default function ProgettoView({ kaizen, setKaizen, kaizenId, onSaveGantt,
                 <option value="">Stato</option>
                 {statiConfig.map(stato => <option key={stato._id || stato.label} value={stato.label}>{stato.label}</option>)}
               </select>
-              <label className="flex items-center gap-1 text-sm text-gray-600">
-                <input type="checkbox" checked={filtri.mie} onChange={(e) => setFiltri(prec => ({ ...prec, mie: e.target.checked }))} />
-                Solo mie
-              </label>
               {filtriAttivi && (
                 <button type="button" onClick={() => setFiltri(FILTRI_VUOTI)} className="rounded border px-2 py-1 text-xs text-gray-600 hover:bg-gray-100">
                   Azzera
