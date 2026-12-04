@@ -638,13 +638,13 @@ const [reparti, setReparti] = useState([])
               onUpdate={() => {}}
             />
           }
-          analisi={
-            <LossPareto
-              quiet
-              value={kaizen.loss_pareto?.items || []}
-              onChange={(items) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, items } }))}
-              config={kaizen.loss_pareto?.waste_config}
-              onConfigChange={(waste_config) => setKaizen(prev => ({ ...prev, loss_pareto: { ...prev.loss_pareto, waste_config } }))}
+          allegati={
+            <DocumentUpload
+              documents={kaizen.lavagna_documenti || []}
+              onChange={(lavagna_documenti) => setKaizen(prev => ({
+                ...prev,
+                lavagna_documenti,
+              }))}
             />
           }
           anagrafica={
@@ -2458,7 +2458,7 @@ function CountermeasureLadderTab({ kaizen }) {
 // ----------------------------------------------------------
 // LOSS PARETO - grafico delle perdite (Standard Kaizen step 2)
 // ----------------------------------------------------------
-function LossPareto({ value = [], onChange, config, onConfigChange, quiet = false }) {
+function LossPareto({ value = [], onChange, config, onConfigChange }) {
   const [mode, setMode] = useState(config ? 'waste' : 'manuale')
   const modes = [
     { id: 'manuale', label: 'Inserimento manuale' },
@@ -2481,11 +2481,11 @@ function LossPareto({ value = [], onChange, config, onConfigChange, quiet = fals
       </div>
       {mode === 'waste'
         ? <WasteReworkPareto items={value} config={config} onApply={onChange} onConfigChange={onConfigChange} />
-        : <LossParetoManuale value={value} onChange={onChange} quiet={quiet} />}
+        : <LossParetoManuale value={value} onChange={onChange} />}
     </div>
   )
 }
-function LossParetoManuale({ value = [], onChange, quiet = false }) {
+function LossParetoManuale({ value = [], onChange }) {
   const [label, setLabel] = useState('')
   const [val, setVal] = useState('')
 
@@ -2505,13 +2505,13 @@ function LossParetoManuale({ value = [], onChange, quiet = false }) {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={quiet ? 'Categoria' : 'Categoria perdita (es. Start-up, Cambio formato...)'} className="flex-1 border rounded-lg px-3 py-2 text-sm" />
+        <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Categoria perdita (es. Start-up, Cambio formato...)" className="flex-1 border rounded-lg px-3 py-2 text-sm" />
         <input type="number" value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Valore" className="w-32 border rounded-lg px-3 py-2 text-sm" />
         <button onClick={add} className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-light">Aggiungi</button>
       </div>
 
       {value.length === 0 ? (
-        quiet ? null : <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">Aggiungi le categorie di perdita per generare il Pareto</div>
+        <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">Aggiungi le categorie di perdita per generare il Pareto</div>
       ) : (
         <>
           <ParetoChart
