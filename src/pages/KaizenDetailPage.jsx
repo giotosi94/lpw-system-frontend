@@ -15,6 +15,7 @@ import KaizenAzioniList from '../components/kaizen/KaizenAzioniList'
 import ConsolidatedActionPlans from '../components/kaizen/ConsolidatedActionPlans'
 import UserPicker from '../components/UserPicker'
 import ImageUpload from '../components/ImageUpload'
+import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_QUICK, CHECKLIST_GEMBA_STANDARD } from '../components/kaizen/GembaChecklist'
 import DocumentUpload from '../components/DocumentUpload'
 import { useAllConfigurations } from '../hooks/useConfigurations'
 import { usePillars } from '../hooks/usePillars'
@@ -2638,23 +2639,10 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basi
 
   const smartOk = kaizen.obiettivi?.kpi && kaizen.obiettivi?.start !== undefined && kaizen.obiettivi?.start !== '' && kaizen.obiettivi?.target !== undefined && kaizen.obiettivi?.target !== '' && kaizen.obiettivi?.scadenza
 
-  const previousItems = [
-    { key: 'condizioni_base_rispettate', label: 'Le condizioni di base sono rispettate (5S, Pulizia e lubrificazione)?' },
-    { key: 'conoscenza_macchina_processo', label: 'Le persone dimostrano conoscenza di macchina e processo?' },
-    { key: 'standard_esistenti', label: 'Esistono standard legati al problema (OPL, SOP)?' },
-    { key: 'standard_chiari', label: 'Gli standard sono chiari e comprensibili?' },
-    { key: 'standard_applicati', label: 'Gli standard sono applicati correttamente?' },
-    { key: 'persone_conoscono_standard', label: 'Le persone conoscono gli standard?' },
-  ]
-
-  const checklistItems = basic ? [
-    { key: 'base_sicurezza', label: 'Sicurezza: ripari, interblocchi, E-stop e accessi sono in ordine? Ci sono deroghe attive?' },
-    { key: 'base_pulizia', label: 'Pulizia e contaminazione: area e macchina rispettano lo standard? Sono note le fonti di sporco e i punti difficili da pulire?' },
-    { key: 'base_integrita', label: 'Serraggio e integrità meccanica: viti, staffe, sensori e connessioni sono in posizione e serrati? Ci sono usure o riparazioni provvisorie?' },
-    { key: 'base_lubrificazione', label: 'Lubrificazione: punti, tipo, quantità e frequenza sono corretti? I punti sono accessibili e identificati?' },
-    { key: 'base_regolazioni', label: 'Allineamento, regolazioni e set-point: ricette, parametri, posizioni, camme, sensori e visione rispettano il centerline documentato? Le modifiche sono tracciate?' },
-    { key: 'base_condizioni_operative', label: 'Condizioni operative e di input: DOP e OPL sono aggiornati, chiari e applicati? Il personale è formato e certificato? Materiali e semilavorati sono a specifica? La manutenzione preventiva è in regola?' },
-  ] : previousItems
+  const quickChecklist = useGembaChecklist('checklist_gemba_quick', CHECKLIST_GEMBA_QUICK)
+  const standardChecklist = useGembaChecklist('checklist_gemba_standard', CHECKLIST_GEMBA_STANDARD)
+  const previousItems = CHECKLIST_GEMBA_QUICK.map(item => ({ key: item.codice.toLowerCase(), label: item.label }))
+  const checklistItems = basic ? standardChecklist : quickChecklist
   const historical = basic ? previousItems.filter(({ key }) => kaizen.verifica_processo?.[key]?.valore || kaizen.verifica_processo?.[key]?.osservazioni) : []
 
   return (
@@ -2719,24 +2707,12 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basi
           <label className="block text-xs font-bold text-gray-600 uppercase mb-3">
             {basic ? 'Checklist Gemba - Condizioni di base' : 'Checklist Gemba - Verifica del processo'}
           </label>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
-            {checklistItems.map(item => (
-              <div key={item.key} className="pb-3 border-b">
-                <p className="text-sm font-medium mb-1">{item.label}</p>
-                <div className="flex gap-2 mb-1">
-                  {['Si', 'No', 'N/A'].map(v => (
-                    <button key={v} onClick={() => updateField('verifica_processo', item.key, { ...kaizen.verifica_processo?.[item.key], valore: v })}
-                      className={`px-3 py-1 rounded text-xs font-medium border ${
-                        kaizen.verifica_processo?.[item.key]?.valore === v ? 'bg-primary text-white' : 'bg-white text-gray-600'
-                      }`}>{v}</button>
-                  ))}
-                </div>
-                <input placeholder="Osservazioni" value={kaizen.verifica_processo?.[item.key]?.osservazioni || ''}
-                  onChange={(e) => updateField('verifica_processo', item.key, { ...kaizen.verifica_processo?.[item.key], osservazioni: e.target.value })}
-                  className="w-full border rounded px-2 py-1 text-xs" />
-              </div>
-            ))}
-          </div>
+          <GembaChecklist
+            items={checklistItems}
+            risposte={kaizen.verifica_processo || {}}
+            onChange={(key, value) => updateField('verifica_processo', key, value)}
+            locked={locked}
+          />
         </div>
 
         {!quick && (
