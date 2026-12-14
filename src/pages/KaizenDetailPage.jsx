@@ -923,10 +923,6 @@ locked={isLocked}
             <h2 className="text-xl font-bold text-gray-800">
               Master Plan
             </h2>
-
-            <p className="text-sm text-gray-500 mt-1">
-              Pianificazione generale, milestone e avanzamento del progetto Standard Kaizen.
-            </p>
           </div>
 
           <div className="w-full max-w-full min-w-0 overflow-hidden">
