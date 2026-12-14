@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import api from '../../services/api'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, ChevronUp, ChevronDown, Eraser } from 'lucide-react'
 import { MilestoneMarkers, ActivityInspector, withDeadlines, columnForDate } from './MajorPlanMilestones'
 
 const ROW_TYPES = [
@@ -134,7 +134,7 @@ function groupColsByYear(columns) {
 /**
  * KaizenGantMasterPlan — Gant configurabile (settimana/mese/trimestre)
  */
-export default function KaizenGantMasterPlan({ kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
+export default function KaizenGantMasterPlan({ title = '', kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
   const isControlled = typeof onChange === 'function'
   const savedGant = isControlled ? (value || null) : (kaizen?.gant_master_plan || null)
   const [data, setData] = useState(savedGant || getDefaultGantData())
@@ -726,7 +726,7 @@ function getDurationLabel(interval) {
         ? 54
         : 72
 
-  const FIXED_COLUMNS_WIDTH = 432
+  const FIXED_COLUMNS_WIDTH = 368
   const fittedCellWidth = columns.length && gridWidth > FIXED_COLUMNS_WIDTH
     ? Math.floor((gridWidth - FIXED_COLUMNS_WIDTH) / columns.length)
     : 0
@@ -743,100 +743,80 @@ function getDurationLabel(interval) {
 
   return (
     <div className="w-full max-w-full min-w-0 overflow-hidden space-y-4">
-      {/* Header config */}
-      <div className="w-full max-w-full min-w-0 bg-white rounded-xl shadow p-4 overflow-hidden">
-        <div className="flex justify-end mb-3">
-          <div className="flex items-center gap-3 text-xs">
-            {saving ? <span className="text-blue-600">Salvataggio...</span> :
-             hasUnsavedChanges ? <span className="text-orange-600 font-medium">Non salvato</span> :
-             lastSaved ? <span className="text-green-600">Salvato {lastSaved.toLocaleTimeString('it-IT')}</span> :
-             <span className="text-gray-400">Pronto</span>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {title ? <h2 className="text-xl font-bold text-gray-800">{title}</h2> : <span />}
+        <div className="flex items-center gap-3 text-xs" aria-live="polite">
+          {saving ? <span className="text-gray-500">Salvataggio...</span> :
+           hasUnsavedChanges ? <span className="text-orange-600 font-medium">Modifiche non salvate</span> :
+           lastSaved ? <span className="text-gray-500">Salvato alle {lastSaved.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span> :
+           <span className="text-gray-400">Salvato</span>}
+          {(hasUnsavedChanges || saveError) && (
             <button
+              type="button"
               onClick={() => doSave(false)}
               disabled={saving}
-              className="bg-primary text-white px-3 py-1 rounded text-xs"
+              className="bg-primary text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-primary-light disabled:opacity-50"
             >
               Salva ora
             </button>
-          </div>
+          )}
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end">
-          {/* Granularità */}
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Granularità</label>
-            <div className="flex flex-wrap bg-gray-100 rounded-lg p-1 gap-1">
-              {GRANULARITIES.map(g => (
-                <button
-                  key={g.id}
-                  onClick={() => setGranularity(g.id)}
-                  className={`flex-1 whitespace-nowrap px-2 py-1 text-xs rounded-md transition-all ${
-                    granularity === g.id
-                      ? 'bg-white text-primary shadow-sm font-medium'
-                      : 'text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Anno inizio */}
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">Data iniziale</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full min-w-0 border rounded px-2 py-1 text-sm"
-            />
-          </div>
-
-          {/* Anno fine */}
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
-              Numero di {
-                granularity === 'day'
-                  ? 'giorni'
-                  : granularity === 'week'
-                    ? 'settimane'
-                    : granularity === 'month'
-                      ? 'mesi'
-                      : 'trimestri'
-              }
-            </label>
-
-            <input
-              type="number"
-              min="1"
-              max={
-                granularity === 'day'
-                  ? 366
-                  : granularity === 'week'
-                    ? 104
-                    : granularity === 'month'
-                      ? 60
-                      : 20
-              }
-              value={durationDraft ?? String(durationCount)}
-              onChange={(e) => setDurationCount(e.target.value)}
-              onBlur={() => setDurationDraft(null)}
-              className="w-full min-w-0 border rounded px-2 py-1 text-sm"
-            />
-          </div>
-
-          {/* Aggiungi step */}
-          <button
-            onClick={addStep}
-            className="bg-primary text-white px-3 py-1.5 rounded text-sm font-medium flex items-center justify-center gap-1"
-          >
-            <Plus size={14} /> Aggiungi step
-          </button>
-        </div>
-
       </div>
 
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <span className="block text-xs font-bold text-gray-600 uppercase mb-1">Granularità</span>
+          <div role="group" aria-label="Granularità" className="inline-flex rounded-lg border bg-gray-50 p-0.5">
+            {GRANULARITIES.map(g => (
+              <button
+                key={g.id}
+                type="button"
+                aria-pressed={granularity === g.id}
+                onClick={() => setGranularity(g.id)}
+                className={`whitespace-nowrap px-3 py-1.5 text-sm rounded-md transition-colors ${
+                  granularity === g.id
+                    ? 'bg-primary text-white font-medium shadow-sm'
+                    : 'text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label htmlFor="mp-start-date" className="block text-xs font-bold text-gray-600 uppercase mb-1">Data iniziale</label>
+          <input
+            id="mp-start-date"
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="w-40 border rounded-lg px-3 py-1.5 text-sm bg-white"
+          />
+        </div>
+        <div>
+          <label htmlFor="mp-duration" className="block text-xs font-bold text-gray-600 uppercase mb-1">
+            {granularity === 'day' ? 'Giorni' : granularity === 'week' ? 'Settimane' : granularity === 'month' ? 'Mesi' : 'Trimestri'}
+          </label>
+          <input
+            id="mp-duration"
+            type="number"
+            min="1"
+            max={granularity === 'day' ? 366 : granularity === 'week' ? 104 : granularity === 'month' ? 60 : 20}
+            value={durationDraft ?? String(durationCount)}
+            onChange={(e) => setDurationCount(e.target.value)}
+            onBlur={() => setDurationDraft(null)}
+            className="w-20 border rounded-lg px-3 py-1.5 text-sm bg-white"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={addStep}
+          className="ml-auto bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 hover:bg-primary-light"
+        >
+          <Plus size={16} /> Aggiungi step
+        </button>
+      </div>
       {saveError && <p role="alert" className="text-sm text-red-700">Master Plan non salvato: {saveError}. Premi Salva ora per riprovare.</p>}
       {activities !== null && activitiesError && <p role="alert" className="text-xs text-red-700">{activitiesError}</p>}
       {selectedActivityIds !== null && <ActivityInspector items={milestoneItems.filter(item => selectedActivityIds.includes(item.id))} onClose={() => setSelectedActivityIds(null)} onOpenPhase={onOpenActivityPhase} onDeadlineChange={updateDeadline} />}
@@ -882,7 +862,6 @@ function getDurationLabel(interval) {
           <div className="flex border-b bg-primary text-white sticky top-0 z-10">
             <div className="w-12 px-2 py-2 text-xs font-bold text-center border-r border-blue-700"></div>
             <div className="w-80 px-3 py-2 text-xs font-bold border-r border-blue-700">Step macro</div>
-            <div className="w-20 px-1 py-2 text-xs font-bold text-center border-r border-blue-700">Azioni</div>
             {yearGroups.map((yg, i) => (
               <div
                 key={i}
@@ -898,7 +877,6 @@ function getDurationLabel(interval) {
           <div className="flex border-b bg-gray-50">
             <div className="w-12 border-r" />
             <div className="w-80 border-r" />
-            <div className="w-20 border-r" />
             {columns.map((col, ci) => {
               const current = isTodayColumn(ci)
 
@@ -930,12 +908,12 @@ function getDurationLabel(interval) {
 
           {/* Righe steps */}
           {data.steps.map((step, idx) => (
-            <div key={step.id} className="flex border-b hover:bg-gray-50">
+            <div key={step.id} className="group flex border-b hover:bg-gray-50">
               <div className="w-12 px-2 py-2 text-sm font-bold text-center border-r flex items-center justify-center bg-blue-50 text-primary">
                 {step.num}
               </div>
 
-              <div className="w-80 px-2 py-1 border-r flex items-center">
+              <div className="w-80 px-2 py-1 border-r flex items-center gap-1 min-w-0">
                 {editingStepId === step.id ? (
                   <input
                     autoFocus
@@ -943,61 +921,40 @@ function getDurationLabel(interval) {
                     onChange={(e) => updateStepLabel(step.id, e.target.value)}
                     onBlur={() => setEditingStepId(null)}
                     onKeyDown={(e) => e.key === 'Enter' && setEditingStepId(null)}
-                    className="w-full border rounded px-2 py-1 text-xs"
+                    aria-label="Nome step"
+                    className="w-full border rounded px-2 py-1 text-sm"
                   />
                 ) : (
-                   <div
-                    onClick={() => setEditingStepId(step.id)}
-                    className="text-xs cursor-pointer hover:bg-yellow-50 px-2 py-1 rounded w-full"
-                    title="Click per modificare"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate">{step.label}</span>
-
-                      {getDelayStatus(step) && (
-                        <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold ${getDelayStatus(step).className}`}>
-                          {getDelayStatus(step).label}
-                        </span>
-                      )}
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEditingStepId(step.id)}
+                      className="flex-1 min-w-0 text-left text-sm text-gray-800 px-2 py-1 rounded hover:bg-gray-100"
+                      title="Modifica nome"
+                    >
+                      <span className="block truncate">{step.label}</span>
+                    </button>
+                    {getDelayStatus(step) && (
+                      <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold group-hover:hidden group-focus-within:hidden ${getDelayStatus(step).className}`}>
+                        {getDelayStatus(step).label}
+                      </span>
+                    )}
+                    <div className="hidden group-hover:flex group-focus-within:flex flex-shrink-0 items-center">
+                      <button type="button" onClick={() => moveStep(step.id, 'up')} disabled={idx === 0} aria-label="Sposta su" title="Sposta su" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30">
+                        <ChevronUp size={14} />
+                      </button>
+                      <button type="button" onClick={() => moveStep(step.id, 'down')} disabled={idx === data.steps.length - 1} aria-label="Sposta giù" title="Sposta giù" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30">
+                        <ChevronDown size={14} />
+                      </button>
+                      <button type="button" onClick={() => clearRow(step.id)} aria-label="Pulisci riga" title="Pulisci riga" className="p-1 rounded text-gray-500 hover:bg-gray-200">
+                        <Eraser size={14} />
+                      </button>
+                      <button type="button" onClick={() => removeStep(step.id)} aria-label="Elimina step" title="Elimina step" className="p-1 rounded text-red-500 hover:bg-red-50">
+                        <Trash2 size={14} />
+                      </button>
                     </div>
-                  </div>
+                  </>
                 )}
-              </div>
-
-              <div className="w-20 px-1 border-r flex items-center justify-center gap-0.5">
-                <button
-                  onClick={() => moveStep(step.id, 'up')}
-                  disabled={idx === 0}
-                  className="text-xs px-1 hover:bg-gray-200 rounded disabled:opacity-30"
-                  title="Sposta su"
-                >
-                  ▲
-                </button>
-
-                <button
-                  onClick={() => moveStep(step.id, 'down')}
-                  disabled={idx === data.steps.length - 1}
-                  className="text-xs px-1 hover:bg-gray-200 rounded disabled:opacity-30"
-                  title="Sposta giù"
-                >
-                  ▼
-                </button>
-
-                <button
-                  onClick={() => clearRow(step.id)}
-                  className="text-xs px-1 hover:bg-yellow-100 rounded text-yellow-600"
-                  title="Pulisci riga"
-                >
-                  ⌫
-                </button>
-
-                <button
-                  onClick={() => removeStep(step.id)}
-                  className="p-0.5 hover:bg-red-100 rounded text-red-600"
-                  title="Elimina step"
-                >
-                  <Trash2 size={11} />
-                </button>
               </div>
 
               <div className="relative flex flex-col select-none">
