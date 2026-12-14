@@ -6,8 +6,15 @@ import WasteReworkPareto from './WasteReworkPareto'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ImageUpload from '../ImageUpload'
 import UserPicker from '../UserPicker'
+import ProblemDefinition from './ProblemDefinition'
+import IshikawaDiagram from './IshikawaDiagram'
+import FiveWhysFlowChart from './FiveWhysFlowChart'
+import TrainingPlan from '../major/routes/processScrapReduction/TrainingPlan'
+import OplNativaModal from '../opl/OplNativaModal'
+import OplImportModal from '../opl/OplImportModal'
+import { OplChoiceModal, SopUploadModal, PreviewModal } from '../../pages/DocumentiPage'
 
-export const STANDARD_V2_TAB_IDS = ['v2_deployment', 'v2_gemba', 'v2_obiettivi']
+export const STANDARD_V2_TAB_IDS = ['v2_deployment', 'v2_gemba', 'v2_obiettivi', 'v2_rca', 'v2_risultati', 'v2_standardizzazione', 'v2_espansione']
 
 export function buildStandardV2Tabs(isAdmin) {
   const tabs = [
@@ -16,6 +23,10 @@ export function buildStandardV2Tabs(isAdmin) {
     { id: 'v2_gemba', label: '3 · Gemba & ripristino' },
     { id: 'v2_obiettivi', label: '4 · Obiettivi' },
     { id: 'masterplan', label: '5 · Master Plan' },
+    { id: 'v2_rca', label: '6 · RCA' },
+    { id: 'v2_risultati', label: '7 · Risultati e benefici' },
+    { id: 'v2_standardizzazione', label: '8 · Standardizzazione & training' },
+    { id: 'v2_espansione', label: '9 · Espansione' },
     { id: 'lavagna', label: 'Lavagna & Allegati' },
   ]
   if (isAdmin) tabs.push({ id: 'valutazione', label: 'Valutazione' })
@@ -101,10 +112,15 @@ function StepCard({ title, subtitle, children }) {
   )
 }
 
-export default function StandardV2Steps({ activeTab, kaizen, setKaizen, kaizenId, locked = false }) {
+export default function StandardV2Steps({ activeTab, kaizen, setKaizen, kaizenId, locked = false, onPersist }) {
   if (!kaizen?.standard_v2 || !STANDARD_V2_TAB_IDS.includes(activeTab)) return null
+  const persist = async () => (onPersist ? onPersist() : true)
   if (activeTab === 'v2_deployment') return <DeploymentStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} />
   if (activeTab === 'v2_gemba') return <GembaStep kaizen={kaizen} setKaizen={setKaizen} kaizenId={kaizenId} locked={locked} />
+  if (activeTab === 'v2_rca') return <RcaStep kaizen={kaizen} setKaizen={setKaizen} kaizenId={kaizenId} locked={locked} persist={persist} />
+  if (activeTab === 'v2_risultati') return <RisultatiStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} />
+  if (activeTab === 'v2_standardizzazione') return <StandardizzazioneStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} persist={persist} />
+  if (activeTab === 'v2_espansione') return <EspansioneStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} persist={persist} />
   return <ObiettiviStep kaizen={kaizen} setKaizen={setKaizen} />
 }
 
@@ -647,5 +663,794 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
         />
       )}
     </div>
+  )
+}
+
+const AP_STEP_RCA = 'std_v2_rca'
+
+function perditeSelezionate(kaizen) {
+  const deployment = stepDati(kaizen, 'deployment')
+  const scelte = Array.isArray(deployment.selezionate) ? deployment.selezionate : []
+  return (Array.isArray(deployment.perdite) ? deployment.perdite : []).filter(item => scelte.includes(item.id))
+}
+
+function setRootCauseStato(rami, nodeId, stato) {
+  const walk = nodes => nodes.map(node => {
+    if (node.id === nodeId) return { ...node, root_cause_stato: stato }
+    if (node.children?.length) return { ...node, children: walk(node.children) }
+    return node
+  })
+  const next = {}
+  Object.entries(rami || {}).forEach(([ramo, cause]) => {
+    next[ramo] = Array.isArray(cause) ? walk(cause) : cause
+  })
+  return next
+}
+
+function Empty({ children }) {
+  return <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">{children}</div>
+}
+
+function PerditaTabs({ perdite, active, onSelect }) {
+  return (
+    <div role="tablist" aria-label="Perdite" className="flex flex-wrap gap-2">
+      {perdite.map(item => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={item.id === active}
+          onClick={() => onSelect(item.id)}
+          title={item.label}
+          className={`max-w-xs truncate rounded-lg border px-3 py-1.5 text-sm ${item.id === active ? 'border-primary bg-primary text-white' : 'border-gray-300 hover:bg-gray-50'}`}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
+  const perdite = perditeSelezionate(kaizen)
+  const dati = stepDati(kaizen, 'rca')
+  const [active, setActive] = useState('')
+  const [version, setVersion] = useState(0)
+  const [form, setForm] = useState(null)
+  const [plans, setPlans] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [errore, setErrore] = useState('')
+  const current = perdite.find(item => item.id === active) || perdite[0]
+  const analisi = current ? (dati.analisi?.[current.id] || {}) : {}
+  const carl = dati.carl || {}
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const res = await api.get(`/kaizens/${kaizenId}/action-plans`)
+      setPlans((res.data || []).filter(plan => plan.gant_step_id === AP_STEP_RCA))
+      setErrore('')
+    } catch (err) {
+      setErrore(err.response?.data?.detail || 'Impossibile caricare gli Action Plan')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { load() }, [kaizenId])
+
+  const setAnalisi = patch => updateStep(setKaizen, 'rca', currentDati => {
+    const tutte = currentDati.analisi || {}
+    const attuale = tutte[current.id] || {}
+    return { ...currentDati, analisi: { ...tutte, [current.id]: { ...attuale, ...patch } } }
+  })
+  const setCarl = (apId, stato) => updateStep(setKaizen, 'rca', currentDati => ({ ...currentDati, carl: { ...(currentDati.carl || {}), [apId]: stato } }))
+
+  const apri = async rootCause => {
+    const ok = await persist()
+    if (!ok) { setErrore('Salva il Kaizen prima di creare l’Action Plan.'); return }
+    setForm({
+      plan: null,
+      prefill: {
+        parent_type: 'kaizen',
+        parent_id: kaizenId,
+        parent_label: `${kaizen.numero || ''} - ${kaizen.titolo || ''}`,
+        pillar_id: kaizen.pillar_id || null,
+        reparto: kaizen.reparto || '',
+        linea: kaizen.linea || '',
+        macchina: kaizen.macchina || '',
+        gant_step_id: AP_STEP_RCA,
+        route_source: rootCause
+          ? { step_id: 'rca', anomaly_id: current.id, cause_id: rootCause.id }
+          : { step_id: 'rca', anomaly_id: current.id },
+        titolo: rootCause ? `Contromisura: ${(rootCause.label || 'causa radice').slice(0, 100)}` : '',
+      },
+    })
+  }
+
+  if (perdite.length === 0) {
+    return (
+      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)">
+        <Empty>Seleziona nel Deployment le perdite da attaccare: per ognuna comparirà l’analisi delle cause.</Empty>
+      </StepCard>
+    )
+  }
+
+  const pianiPerdita = plans.filter(plan => plan.route_source?.anomaly_id === current.id)
+  const definizione = analisi.definizione || {}
+  const effetto = analisi.effetto ?? current.label
+  const rami = analisi.rami || {}
+
+  return (
+    <div className="space-y-6">
+      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)" subtitle="Un’analisi per ogni perdita selezionata nel Deployment">
+        <PerditaTabs perdite={perdite} active={current.id} onSelect={setActive} />
+        {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
+      </StepCard>
+
+      <ProblemDefinition
+        key={`def-${current.id}`}
+        title={`5W + 1H · ${current.label}`}
+        value={definizione}
+        onChange={value => setAnalisi({ definizione: value })}
+      />
+
+      <StepCard title="ISHIKAWA">
+        <IshikawaDiagram
+          key={`ish-${current.id}-${version}`}
+          effetto={effetto}
+          rami={rami}
+          onChange={data => setAnalisi({ effetto: data.effetto, rami: data.rami })}
+        />
+      </StepCard>
+
+      <StepCard title="5 PERCHÉ E CAUSE RADICE">
+        <FiveWhysFlowChart
+          effetto={effetto}
+          rami={rami}
+          onValidateRootCause={(nodeId, stato) => {
+            setAnalisi({ rami: setRootCauseStato(rami, nodeId, stato) })
+            setVersion(value => value + 1)
+          }}
+          onCreateActionPlan={locked ? undefined : rootCause => apri(rootCause)}
+        />
+      </StepCard>
+
+      <StepCard title="CONTROMISURE" subtitle="Action Plan della perdita, con lo stato di inserimento in CARL">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-gray-600">{loading ? 'Caricamento...' : `${pianiPerdita.length} Action Plan per questa perdita`}</p>
+          {!locked && (
+            <button type="button" onClick={() => apri(null)} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+              <Plus size={16} /> Nuovo Action Plan
+            </button>
+          )}
+        </div>
+        <PlanTable plans={pianiPerdita} carl={carl} onCarl={setCarl} locked={locked} loading={loading} onOpen={plan => setForm({ plan, prefill: null })} />
+      </StepCard>
+
+      {form && (
+        <ActionPlanFormShared
+          plan={form.plan}
+          prefilledParent={form.prefill}
+          onClose={() => setForm(null)}
+          onSaved={() => { setForm(null); load() }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
+  const formatDate = value => {
+    if (!value) return '—'
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('it-IT')
+  }
+  if (!loading && plans.length === 0) return <Empty>Nessun Action Plan.</Empty>
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full text-sm min-w-[720px]">
+        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+          <tr>
+            <th className="px-3 py-2 text-left w-24">#</th>
+            <th className="px-3 py-2 text-left">Titolo</th>
+            <th className="px-3 py-2 text-left">Responsabile</th>
+            <th className="px-3 py-2 text-left w-28">Scadenza</th>
+            <th className="px-3 py-2 text-left w-28">Stato</th>
+            <th className="px-3 py-2 text-left w-48">CARL</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {plans.map(plan => {
+            const stato = carl[plan._id] || 'da_inserire'
+            return (
+              <tr key={plan._id} onClick={() => !locked && onOpen(plan)} className={locked ? '' : 'cursor-pointer hover:bg-gray-50'}>
+                <td className="px-3 py-2 font-mono text-xs text-gray-500">{plan.numero}</td>
+                <td className="px-3 py-2 font-medium">{plan.titolo}</td>
+                <td className="px-3 py-2 text-gray-600">{plan.responsabile || '—'}</td>
+                <td className="px-3 py-2 text-gray-600">{formatDate(plan.data_scadenza)}</td>
+                <td className="px-3 py-2 text-gray-600">{plan.stato || '—'}</td>
+                <td className="px-3 py-2" onClick={event => event.stopPropagation()}>
+                  <select
+                    value={stato}
+                    disabled={locked}
+                    onChange={event => onCarl(plan._id, event.target.value)}
+                    aria-label={`Stato CARL ${plan.numero || ''}`}
+                    className={`w-full rounded-lg border px-2 py-1.5 text-xs ${stato === 'inserito' ? 'border-green-300 bg-green-50 text-green-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}
+                  >
+                    {CARL_STATI.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function giorni(dal, al) {
+  const a = new Date(`${dal}T12:00:00`)
+  const b = new Date(`${al}T12:00:00`)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || a > b) return null
+  return Math.round((b - a) / 86400000) + 1
+}
+
+export function calcolaRisultato({ start, target, attuale, valore }) {
+  const s = num(start)
+  const t = num(target)
+  const a = num(attuale)
+  const v = num(valore)
+  const variazione = s !== null && a !== null && s !== 0 ? (a - s) / Math.abs(s) * 100 : null
+  const raggiungimento = s !== null && t !== null && a !== null && s !== t ? (s - a) / (s - t) * 100 : null
+  const beneficio = s !== null && a !== null && v !== null ? (s - a) * v : null
+  return { variazione, raggiungimento, beneficio }
+}
+
+function RisultatiStep({ kaizen, setKaizen, locked }) {
+  const deployment = stepDati(kaizen, 'deployment')
+  const perdite = perditeSelezionate(kaizen)
+  const obiettivi = stepDati(kaizen, 'obiettivi').righe || []
+  const dati = stepDati(kaizen, 'risultati')
+  const righe = dati.righe || {}
+  const set = patch => updateStep(setKaizen, 'risultati', patch)
+  const setRiga = (id, patch) => set(current => ({ ...current, righe: { ...(current.righe || {}), [id]: { ...((current.righe || {})[id] || {}), ...patch } } }))
+  const stain = deployment.stain
+  const [busy, setBusy] = useState(false)
+  const [messaggio, setMessaggio] = useState('')
+
+  const rows = perdite.map(perdita => {
+    const obiettivo = obiettivi.find(row => row.perdita_id === perdita.id) || {}
+    const riga = righe[perdita.id] || {}
+    const start = obiettivo.start ?? perdita.value ?? ''
+    return {
+      ...perdita,
+      kpi: obiettivo.kpi || perdita.unit || '',
+      start,
+      target: obiettivo.target ?? '',
+      attuale: riga.attuale ?? '',
+      valore: riga.valore ?? '',
+      automatico: riga.automatico === true,
+      ...calcolaRisultato({ start, target: obiettivo.target, attuale: riga.attuale, valore: riga.valore }),
+    }
+  })
+  const totale = rows.reduce((sum, row) => sum + (row.beneficio ?? 0), 0)
+  const haBeneficio = rows.some(row => row.beneficio !== null)
+  const costi = num(dati.costi)
+  const netto = haBeneficio ? totale - (costi || 0) : null
+  const stainRows = rows.filter(row => row.fonte === 'stain')
+
+  const leggiStain = async () => {
+    const baseGiorni = stain ? giorni(stain.dal, stain.al) : null
+    const verificaGiorni = giorni(dati.verifica_dal, dati.verifica_al)
+    if (!stain?.linea || !baseGiorni) { setMessaggio('Carica prima le perdite da STAIN nel Deployment.'); return }
+    if (!verificaGiorni) { setMessaggio('Indica un periodo di verifica valido.'); return }
+    if (dati.verifica_dal <= stain.al) { setMessaggio(`La verifica deve iniziare dopo il ${stain.al.split('-').reverse().join('/')}.`); return }
+    setBusy(true)
+    setMessaggio('Lettura STAIN in corso...')
+    try {
+      const res = await api.get('/stain/scarti', {
+        params: { dal: dati.verifica_dal, al: dati.verifica_al, linea: stain.linea, tipi: [...(stain.tipi || [])].sort().join(',') },
+        timeout: 180000,
+      })
+      const pareto = res.data?.pareto || []
+      const fattore = baseGiorni / verificaGiorni
+      set(current => {
+        const next = { ...(current.righe || {}) }
+        stainRows.forEach(row => {
+          const trovato = pareto.find(item => [item.codice, item.causale].filter(Boolean).join(' - ') === row.label)
+          const kg = trovato ? Number(trovato.kg) || 0 : 0
+          next[row.id] = { ...(next[row.id] || {}), attuale: Math.round(kg * fattore * 100) / 100, automatico: true }
+        })
+        return { ...current, righe: next, letto_il: new Date().toISOString() }
+      })
+      setMessaggio(`Valori STAIN riportati alla durata della baseline (${baseGiorni} giorni).`)
+    } catch (err) {
+      setMessaggio(err.response?.data?.detail || 'Lettura STAIN non riuscita')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (rows.length === 0) {
+    return (
+      <StepCard title="7 · RISULTATI E BENEFICI">
+        <Empty>Seleziona nel Deployment le perdite da attaccare e compila gli Obiettivi.</Empty>
+      </StepCard>
+    )
+  }
+
+  return (
+    <StepCard title="7 · RISULTATI E BENEFICI" subtitle="Confronto tra start, target e valore attuale per ogni perdita">
+      {stainRows.length > 0 && (
+        <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
+          <p className="text-sm font-medium">Dati automatici da STAIN</p>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label className={label} htmlFor="std-v2-ver-dal">Verifica da</label>
+              <input id="std-v2-ver-dal" type="date" value={dati.verifica_dal || ''} disabled={locked || busy} onChange={event => set({ verifica_dal: event.target.value })} className={input} />
+            </div>
+            <div>
+              <label className={label} htmlFor="std-v2-ver-al">Verifica a</label>
+              <input id="std-v2-ver-al" type="date" value={dati.verifica_al || ''} disabled={locked || busy} onChange={event => set({ verifica_al: event.target.value })} className={input} />
+            </div>
+            <button type="button" onClick={leggiStain} disabled={locked || busy} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
+              {busy ? 'Lettura...' : 'Leggi da STAIN'}
+            </button>
+          </div>
+          {messaggio && <p role="status" className="text-xs text-gray-600">{messaggio}</p>}
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm min-w-[860px]">
+          <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+            <tr>
+              <th className="px-3 py-2 text-left">Perdita</th>
+              <th className="px-3 py-2 text-left w-16">KPI</th>
+              <th className="px-3 py-2 text-right w-24">Start</th>
+              <th className="px-3 py-2 text-right w-24">Target</th>
+              <th className="px-3 py-2 text-left w-32">Attuale</th>
+              <th className="px-3 py-2 text-right w-24">Variazione</th>
+              <th className="px-3 py-2 text-right w-28">Raggiungimento</th>
+              <th className="px-3 py-2 text-left w-32">€ per unità</th>
+              <th className="px-3 py-2 text-right w-28">Beneficio €</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map(row => (
+              <tr key={row.id}>
+                <td className="px-3 py-2 font-medium">{row.label}</td>
+                <td className="px-3 py-2 text-gray-600">{row.kpi || '—'}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmt(num(row.start))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmt(num(row.target))}</td>
+                <td className="px-3 py-2">
+                  <input type="number" step="any" value={row.attuale} disabled={locked} onChange={event => setRiga(row.id, { attuale: event.target.value, automatico: false })} aria-label={`Attuale ${row.label}`} className={input} />
+                  {row.automatico && <span className="text-[11px] text-gray-500">da STAIN</span>}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-gray-600">{row.variazione === null ? '—' : `${row.variazione > 0 ? '+' : ''}${fmt(row.variazione)}%`}</td>
+                <td className={`px-3 py-2 text-right tabular-nums font-medium ${row.raggiungimento === null ? 'text-gray-400' : row.raggiungimento >= 100 ? 'text-green-700' : row.raggiungimento < 0 ? 'text-red-700' : 'text-gray-700'}`}>
+                  {row.raggiungimento === null ? '—' : `${fmt(row.raggiungimento)}%`}
+                </td>
+                <td className="px-3 py-2">
+                  <input type="number" min="0" step="any" value={row.valore} disabled={locked} onChange={event => setRiga(row.id, { valore: event.target.value })} aria-label={`Euro per unità ${row.label}`} className={input} />
+                </td>
+                <td className={`px-3 py-2 text-right tabular-nums font-medium ${row.beneficio > 0 ? 'text-green-700' : row.beneficio < 0 ? 'text-red-700' : 'text-gray-500'}`}>
+                  {row.beneficio === null ? '—' : `${fmt(row.beneficio)} €`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-gray-500">Beneficio = (start − attuale) × € per unità. Raggiungimento = riduzione ottenuta / riduzione prevista dal target.</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="rounded-lg bg-gray-50 p-3">
+          <div className="text-xs text-gray-500 uppercase">Beneficio totale</div>
+          <div className="text-lg font-bold">{haBeneficio ? `${fmt(totale)} €` : '—'}</div>
+        </div>
+        <div>
+          <label className={label} htmlFor="std-v2-costi">Costi implementazione €</label>
+          <input id="std-v2-costi" type="number" min="0" step="any" value={dati.costi ?? ''} disabled={locked} onChange={event => set({ costi: event.target.value })} className={input} />
+        </div>
+        <div className="md:col-span-2">
+          <label className={label} htmlFor="std-v2-costi-note">Descrizione dei costi</label>
+          <input id="std-v2-costi-note" value={dati.costi_note || ''} disabled={locked} onChange={event => set({ costi_note: event.target.value })} className={input} />
+        </div>
+        <div className="rounded-lg bg-gray-50 p-3 md:col-span-4">
+          <span className="text-xs text-gray-500 uppercase">Beneficio netto </span>
+          <strong className={netto > 0 ? 'text-green-700' : netto < 0 ? 'text-red-700' : ''}>{netto === null ? '—' : `${fmt(netto)} €`}</strong>
+        </div>
+      </div>
+      <div>
+        <label className={label} htmlFor="std-v2-note-ris">Note</label>
+        <textarea id="std-v2-note-ris" rows={2} value={dati.note || ''} disabled={locked} onChange={event => set({ note: event.target.value })} className={input} />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={Boolean(dati.verificato)} disabled={locked} onChange={event => set({ verificato: event.target.checked, verificato_il: event.target.checked ? new Date().toISOString() : '' })} className="w-4 h-4" />
+        Risultato verificato
+        {dati.verificato && dati.verificato_il && <span className="text-xs text-gray-500">{new Date(dati.verificato_il).toLocaleDateString('it-IT')}</span>}
+      </label>
+    </StepCard>
+  )
+}
+
+function documentLabel(doc) {
+  return `${doc.tipo} ${String(doc.numero || '').replace(/^(OPL|SOP)-/i, '')} - ${doc.titolo || ''}`
+}
+
+function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
+  const dati = stepDati(kaizen, 'standardizzazione')
+  const v2 = dati.standardizzazione_v2 || {}
+  const standards = Array.isArray(v2.standards) ? v2.standards : []
+  const [documents, setDocuments] = useState([])
+  const [errore, setErrore] = useState('')
+  const [creating, setCreating] = useState(null)
+  const [preview, setPreview] = useState(null)
+
+  const setStandards = next => updateStep(setKaizen, 'standardizzazione', current => ({
+    ...current,
+    standardizzazione_v2: { ...(current.standardizzazione_v2 || {}), standards: typeof next === 'function' ? next(current.standardizzazione_v2?.standards || []) : next },
+  }))
+  const patch = (id, values) => setStandards(rows => rows.map(row => (row.id === id ? { ...row, ...values } : row)))
+
+  const loadDocuments = async () => {
+    try {
+      const res = await api.get('/documenti/')
+      const loaded = (res.data || []).filter(doc => ['OPL', 'SOP'].includes(doc.tipo))
+      setDocuments(loaded)
+      return loaded
+    } catch {
+      setErrore('Documenti non disponibili: riprova.')
+      return null
+    }
+  }
+
+  useEffect(() => { loadDocuments() }, [])
+
+  const addDocument = (rowId, doc) => {
+    if (!doc?._id) return
+    setStandards(rows => rows.map(row => (row.id !== rowId || (row.documents || []).some(entry => entry.id === doc._id)
+      ? row
+      : { ...row, documents: [...(row.documents || []), { id: doc._id, label: documentLabel(doc) }] })))
+  }
+
+  const handleCreated = async id => {
+    const current = creating
+    setCreating(null)
+    const loaded = await loadDocuments()
+    if (!current || !id) return
+    const doc = (loaded || []).find(item => item._id === id)
+    if (doc) addDocument(current.rowId, doc)
+    else setErrore('Documento creato ma non collegato: collegalo dall’elenco.')
+  }
+
+  const initial = { titolo: creating?.titolo || '', reparto: kaizen.reparto || '', linea: kaizen.linea || '', macchina: kaizen.macchina || '' }
+
+  return (
+    <div className="space-y-6">
+      <StepCard title="8 · STANDARDIZZAZIONE" subtitle="Collega o crea le OPL e le SOP del nuovo metodo">
+        {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
+        {standards.length === 0 && <Empty>Nessuno standard: aggiungi la soluzione da standardizzare.</Empty>}
+        {standards.map(row => (
+          <article key={row.id} className="rounded-lg border p-3 space-y-3">
+            <div className="flex justify-end">
+              {!locked && (
+                <button type="button" onClick={() => { if (confirm('Rimuovere questo standard?')) setStandards(rows => rows.filter(item => item.id !== row.id)) }} className="rounded border border-gray-300 px-3 py-1 text-xs hover:bg-gray-50">
+                  Rimuovi
+                </button>
+              )}
+            </div>
+            <div>
+              <label className={label} htmlFor={`std-imp-${row.id}`}>Soluzione</label>
+              <input id={`std-imp-${row.id}`} value={row.improvement || ''} disabled={locked} onChange={event => patch(row.id, { improvement: event.target.value })} className={input} />
+            </div>
+            <div>
+              <label className={label} htmlFor={`std-chg-${row.id}`}>Standard introdotto o modifica richiesta</label>
+              <textarea id={`std-chg-${row.id}`} rows={2} value={row.change || ''} disabled={locked} onChange={event => patch(row.id, { change: event.target.value })} className={input} />
+            </div>
+            {(row.documents || []).map(entry => (
+              <div key={entry.id} className="flex items-center gap-2 min-w-0">
+                <button type="button" onClick={() => setPreview(documents.find(doc => doc._id === entry.id) || null)} className="min-w-0 flex-1 truncate rounded border bg-gray-50 px-2 py-2 text-left text-sm text-primary hover:underline">
+                  {entry.label || 'Documento collegato'}
+                </button>
+                {!locked && (
+                  <button type="button" aria-label="Scollega documento" onClick={() => patch(row.id, { documents: row.documents.filter(item => item.id !== entry.id) })} className="rounded p-2 text-gray-500 hover:bg-gray-100">
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+            {!locked && (
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value=""
+                  aria-label="Collega OPL o SOP"
+                  onChange={event => addDocument(row.id, documents.find(doc => doc._id === event.target.value))}
+                  className={`${input} flex-1`}
+                >
+                  <option value="">Collega una OPL o SOP esistente</option>
+                  {documents.filter(doc => !(row.documents || []).some(entry => entry.id === doc._id)).map(doc => (
+                    <option key={doc._id} value={doc._id}>{documentLabel(doc)}</option>
+                  ))}
+                </select>
+                <button type="button" onClick={() => setCreating({ rowId: row.id, titolo: row.change || row.improvement || '', mode: 'choice' })} className="rounded-lg border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-gray-50">
+                  + Nuova OPL / SOP
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+        {!locked && (
+          <button type="button" onClick={() => setStandards(rows => [...rows, { id: uid(), improvement: '', change: '', documents: [] }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+            <Plus size={16} /> Aggiungi standard
+          </button>
+        )}
+      </StepCard>
+
+      <TrainingPlan
+        stepData={{ dati }}
+        allStepsData={kaizen.steps_data || {}}
+        onChange={async ({ dati: nextDati }) => {
+          updateStep(setKaizen, 'standardizzazione', current => ({ ...current, documenti_extra: nextDati.documenti_extra || [] }))
+          const ok = await persist()
+          if (!ok) throw new Error('Salvataggio non riuscito')
+          return true
+        }}
+      />
+
+      {creating?.mode === 'choice' && (
+        <OplChoiceModal
+          onClose={() => setCreating(null)}
+          onCreate={() => setCreating(current => ({ ...current, mode: 'nativa' }))}
+          onImport={() => setCreating(current => ({ ...current, mode: 'import' }))}
+          onSop={() => setCreating(current => ({ ...current, mode: 'sop' }))}
+        />
+      )}
+      {creating?.mode === 'nativa' && <OplNativaModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?._id)} />}
+      {creating?.mode === 'import' && <OplImportModal onClose={() => setCreating(null)} onImported={created => (created?.length ? handleCreated(created[0].id) : loadDocuments())} />}
+      {creating?.mode === 'sop' && <SopUploadModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?.id)} />}
+      {preview && <PreviewModal doc={preview} onClose={() => setPreview(null)} />}
+    </div>
+  )
+}
+
+function EspansioneStep({ kaizen, setKaizen, locked, persist }) {
+  const dati = stepDati(kaizen, 'espansione')
+  const righe = Array.isArray(dati.righe) ? dati.righe : []
+  const standards = (stepDati(kaizen, 'standardizzazione').standardizzazione_v2?.standards || [])
+    .filter(row => String(row.improvement || row.change || '').trim())
+  const [reparti, setReparti] = useState([])
+  const set = patch => updateStep(setKaizen, 'espansione', patch)
+  const setRighe = fn => set(current => ({ ...current, righe: fn(Array.isArray(current.righe) ? current.righe : []) }))
+  const patch = (id, values) => setRighe(rows => rows.map(row => (row.id === id ? { ...row, ...values } : row)))
+
+  useEffect(() => {
+    api.get('/reparti/').then(res => setReparti(res.data || [])).catch(() => setReparti([]))
+  }, [])
+
+  const linee = reparti
+    .filter(rep => rep.attivo !== false)
+    .flatMap(rep => (rep.linee || []).filter(line => line.attivo !== false).map(line => ({
+      key: `${rep._id || rep.nome}:${line.id || line.nome}`,
+      reparto: rep.nome,
+      linea: line.nome,
+    })))
+
+  return (
+    <div className="space-y-6">
+      <StepCard title="9 · ESPANSIONE ORIZZONTALE" subtitle="Scegli su quali linee replicare la soluzione e chi se ne occupa">
+        {righe.length === 0 ? <Empty>Nessuna linea destinataria.</Empty> : (
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm min-w-[860px]">
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr>
+                  <th className="px-3 py-2 text-left">Soluzione</th>
+                  <th className="px-3 py-2 text-left w-56">Linea</th>
+                  <th className="px-3 py-2 text-left w-56">Responsabile</th>
+                  <th className="px-3 py-2 text-left w-36">Scadenza</th>
+                  <th className="px-3 py-2 text-left w-36">Stato</th>
+                  <th className="px-3 py-2 w-10"><span className="sr-only">Rimuovi</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y align-top">
+                {righe.map(row => (
+                  <tr key={row.id}>
+                    <td className="px-3 py-2">
+                      <select
+                        value={row.standard_id || ''}
+                        disabled={locked}
+                        aria-label="Soluzione"
+                        onChange={event => {
+                          const std = standards.find(item => item.id === event.target.value)
+                          patch(row.id, { standard_id: std?.id || '', soluzione: std ? (std.improvement || std.change) : row.soluzione })
+                        }}
+                        className={input}
+                      >
+                        <option value="">{row.soluzione || 'Seleziona soluzione'}</option>
+                        {standards.map(std => <option key={std.id} value={std.id}>{std.improvement || std.change}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2">
+                      <select
+                        value={row.lineKey || ''}
+                        disabled={locked}
+                        aria-label="Linea destinataria"
+                        onChange={event => {
+                          const line = linee.find(item => item.key === event.target.value)
+                          patch(row.id, { lineKey: line?.key || '', reparto: line?.reparto || '', linea: line?.linea || '' })
+                        }}
+                        className={input}
+                      >
+                        <option value="">Seleziona linea</option>
+                        {row.lineKey && !linee.some(item => item.key === row.lineKey) && <option value={row.lineKey}>{row.reparto} / {row.linea}</option>}
+                        {linee.map(line => <option key={line.key} value={line.key}>{line.reparto} / {line.linea}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2">
+                      <UserPicker value={row.owner || null} onChange={owner => patch(row.id, { owner })} mode="single" placeholder="Responsabile" />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input type="date" value={row.scadenza || ''} disabled={locked} aria-label="Scadenza" onChange={event => patch(row.id, { scadenza: event.target.value })} className={input} />
+                    </td>
+                    <td className="px-3 py-2">
+                      <select value={row.stato || 'Da fare'} disabled={locked} aria-label="Stato" onChange={event => patch(row.id, { stato: event.target.value })} className={input}>
+                        {['Da fare', 'In corso', 'Completata', 'Non applicabile'].map(item => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      {!locked && (
+                        <button type="button" aria-label="Rimuovi linea" onClick={() => setRighe(rows => rows.filter(item => item.id !== row.id))} className="p-1 rounded text-red-500 hover:bg-red-50">
+                          <X size={14} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!locked && (
+          <button type="button" onClick={() => setRighe(rows => [...rows, { id: uid(), standard_id: '', soluzione: '', lineKey: '', reparto: '', linea: '', owner: null, scadenza: '', stato: 'Da fare' }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+            <Plus size={16} /> Aggiungi linea
+          </button>
+        )}
+      </StepCard>
+      <MpInfoStandard kaizen={kaizen} standards={standards} locked={locked} persist={persist} />
+    </div>
+  )
+}
+
+function MpInfoStandard({ kaizen, standards, locked, persist }) {
+  const [recipients, setRecipients] = useState([])
+  const [items, setItems] = useState([])
+  const [draft, setDraft] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [errore, setErrore] = useState('')
+  const [notice, setNotice] = useState('')
+  const kaizenId = kaizen?._id
+
+  const load = async () => {
+    if (!kaizenId) return
+    try {
+      const [targets, proposals] = await Promise.all([
+        api.get('/mp-info/recipients'),
+        api.get('/mp-info/', { params: { kaizen_id: kaizenId } }),
+      ])
+      setRecipients(targets.data || [])
+      setItems(proposals.data?.items || [])
+      setErrore('')
+    } catch (err) {
+      setErrore(err.response?.data?.detail || 'MP Info non disponibili')
+    }
+  }
+
+  useEffect(() => { load() }, [kaizenId])
+
+  const send = async event => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setErrore('')
+    try {
+      const ok = await persist()
+      if (!ok) throw new Error('Salva il Kaizen e riprova.')
+      await api.post('/mp-info/', {
+        kaizen_id: kaizenId,
+        standard_id: draft.standard_id,
+        pillar_id: draft.pillar_id,
+        title: draft.title.trim(),
+        learning: draft.learning.trim(),
+        attachments: [],
+      })
+      setDraft(null)
+      setNotice('MP Info inviata al pilastro.')
+      await load()
+    } catch (err) {
+      setErrore(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : err.message || 'Invio non riuscito')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const duplicato = draft && items.some(item => item.standard_id === draft.standard_id && item.pillar_id === draft.pillar_id)
+
+  return (
+    <StepCard title="MP INFO · FACOLTATIVE" subtitle="Trasmetti al pilastro EEM un apprendimento da considerare sulle future macchine">
+      <div className="flex flex-wrap items-center gap-2">
+        {!locked && (
+          <button
+            type="button"
+            disabled={!standards.length || !recipients.length}
+            onClick={() => {
+              const std = standards.length === 1 ? standards[0] : null
+              setDraft({ standard_id: std?.id || '', pillar_id: recipients.length === 1 ? recipients[0].id : '', title: String(std?.improvement || std?.change || '').slice(0, 180), learning: '' })
+              setNotice('')
+            }}
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50"
+          >
+            Proponi MP Info
+          </button>
+        )}
+        {!standards.length && <span className="text-xs text-gray-500">Inserisci prima una soluzione nello step 8.</span>}
+        {standards.length > 0 && !recipients.length && <span className="text-xs text-amber-800">Abilita MP Info sul pilastro destinatario nei Settings.</span>}
+      </div>
+      {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
+      {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
+      {items.length > 0 && (
+        <div className="divide-y rounded-lg border">
+          {items.map(item => (
+            <div key={item._id} className="flex flex-wrap justify-between gap-2 p-3">
+              <span>
+                <strong className="text-sm">{item.title}</strong>
+                <span className="block text-xs text-gray-500">{item.pillar_label}</span>
+              </span>
+              <span className="self-start rounded bg-gray-100 px-2 py-1 text-xs">{item.status}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {draft && (
+        <form onSubmit={send} className="space-y-3 rounded-lg border p-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className={label} htmlFor="mp-std">Soluzione</label>
+              <select id="mp-std" required value={draft.standard_id} onChange={event => {
+                const std = standards.find(item => item.id === event.target.value)
+                setDraft(current => ({ ...current, standard_id: event.target.value, title: String(std?.improvement || std?.change || '').slice(0, 180) }))
+              }} className={input}>
+                <option value="">Seleziona soluzione</option>
+                {standards.map(std => <option key={std.id} value={std.id}>{std.improvement || std.change}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="mp-pillar">Pilastro destinatario</label>
+              <select id="mp-pillar" required value={draft.pillar_id} onChange={event => setDraft(current => ({ ...current, pillar_id: event.target.value }))} className={input}>
+                <option value="">Seleziona pilastro</option>
+                {recipients.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className={label} htmlFor="mp-title">Titolo</label>
+            <input id="mp-title" required maxLength={180} value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} className={input} />
+          </div>
+          <div>
+            <label className={label} htmlFor="mp-learning">Cosa prevedere sulle future macchine</label>
+            <textarea id="mp-learning" required maxLength={5000} rows={3} value={draft.learning} onChange={event => setDraft(current => ({ ...current, learning: event.target.value }))} className={input} />
+          </div>
+          {duplicato && <p className="text-sm text-amber-800">Soluzione già proposta a questo pilastro.</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setDraft(null)} disabled={busy} className="rounded-lg border px-3 py-2 text-sm">Annulla</button>
+            <button type="submit" disabled={busy || duplicato || !draft.title.trim() || !draft.learning.trim()} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">
+              {busy ? 'Invio...' : 'Invia al pilastro'}
+            </button>
+          </div>
+        </form>
+      )}
+    </StepCard>
   )
 }
