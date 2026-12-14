@@ -11,7 +11,6 @@ import UserPicker from '../components/UserPicker'
 const TIPOLOGIE_KAIZEN = [
   { value: 'Quick', label: 'Quick Kaizen', desc: 'Risoluzione rapida (1-3 giorni)' },
   { value: 'Standard', label: 'Standard Kaizen', desc: 'Progetto strutturato (1-4 settimane)' },
-  { value: 'Major', label: 'Major Kaizen', desc: 'Iniziativa Pillar (1-3 mesi)' },
   { value: 'Progetto', label: 'Progetto', desc: 'Più filoni, struttura libera (oltre 3 mesi)' },
 ]
 
@@ -371,7 +370,6 @@ const { pillars } = usePillars()
   useEffect(() => {
     api.get('/reparti/').then(res => setReparti(res.data || [])).catch(() => setReparti([]))
     api.get('/dashboards/').then(res => setDashboards(res.data || [])).catch(() => setDashboards([]))
-    loadRoutes()
   }, [])
 
   const loadRoutes = async () => {
@@ -461,10 +459,10 @@ const { pillars } = usePillars()
   useEffect(() => { loadKaizens() }, [])
 
 const loadKaizens = async () => {
-  const [kaizensResult, majorsResult] = await Promise.allSettled([
+  const [kaizensResult] = await Promise.allSettled([
     api.get('/kaizens/'),
-    api.get('/major-kaizen/'),
   ])
+  const majorsResult = { status: 'fulfilled', value: { data: [] } }
 
   const kaizensClassici =
     kaizensResult.status === 'fulfilled'
