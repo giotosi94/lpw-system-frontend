@@ -919,14 +919,9 @@ locked={isLocked}
 
             {activeTab === 'masterplan' && (
         <div className="w-full max-w-full min-w-0 bg-white rounded-xl shadow p-6 overflow-hidden">
-          <div className="mb-5">
-            <h2 className="text-xl font-bold text-gray-800">
-              Master Plan
-            </h2>
-          </div>
-
           <div className="w-full max-w-full min-w-0 overflow-hidden">
             <KaizenGantMasterPlan
+              title="Master Plan"
               kaizen={kaizen}
               onSaved={loadKaizen}
             />
