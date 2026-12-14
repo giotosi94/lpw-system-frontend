@@ -4,6 +4,12 @@ import { Settings, Plus, Edit2, Trash2, Eye, EyeOff, X, Save, Search, GripVertic
 import api from '../services/api'
 import UserPicker from '../components/UserPicker'
 import EconomicDriversSettings from '../components/settings/EconomicDriversSettings'
+import { CHECKLIST_GEMBA_QUICK, CHECKLIST_GEMBA_STANDARD } from '../components/kaizen/GembaChecklist'
+
+const CHECKLIST_DEFAULTS = {
+  checklist_gemba_quick: CHECKLIST_GEMBA_QUICK,
+  checklist_gemba_standard: CHECKLIST_GEMBA_STANDARD,
+}
 
 const SECTIONS = [
   { id: 'economia', label: 'Driver economici', tabs: [{ id: 'economic_drivers', label: 'Driver annuali', color: 'indigo', isEconomicDrivers: true, description: 'Importazione annuale costi scarto e rework con associazione alle linee', usedIn: ['Saving Major Kaizen'] }] },
@@ -63,6 +69,20 @@ const SECTIONS = [
         color: 'pink',
         description: 'Tag trasversali per hashtag in Kaizen e Action Plan',
         usedIn: ['Kaizen (hashtag)', 'Action Plan (tag)', 'Ricerca globale'],
+      },
+      {
+        id: 'checklist_gemba_quick',
+        label: 'Checklist Gemba Quick',
+        color: 'red',
+        description: 'Domande della checklist Gemba del Quick Kaizen: una voce per domanda. Il codice collega le risposte già date, non cambiarlo sulle domande in uso.',
+        usedIn: ['Quick Kaizen (Passo 2 - Gemba)'],
+      },
+      {
+        id: 'checklist_gemba_standard',
+        label: 'Checklist Gemba Standard',
+        color: 'red',
+        description: 'Domande della checklist Gemba dello Standard Kaizen: una voce per domanda. Il codice collega le risposte già date, non cambiarlo sulle domande in uso.',
+        usedIn: ['Standard Kaizen (3 - Gemba)'],
       },
     ],
   },
@@ -1023,6 +1043,26 @@ function ConfigManager({ tipo, label, color, onChange }) {
     }
   }
 
+  const defaults = CHECKLIST_DEFAULTS[tipo]
+  const [importing, setImporting] = useState(false)
+
+  async function importDefaults() {
+    if (!defaults || importing) return
+    if (!confirm(`Caricare le ${defaults.length} domande predefinite?`)) return
+    setImporting(true)
+    try {
+      for (const item of defaults) {
+        await api.post('/configurazioni/', { tipo, label: item.label, codice: item.codice, descrizione: '', icon: '', color: '', attivo: true, is_terminal: false })
+      }
+    } catch (err) {
+      alert('Errore: ' + (err.response?.data?.detail || err.message))
+    } finally {
+      setImporting(false)
+      load()
+      onChange?.()
+    }
+  }
+
   async function handleToggle(id) {
     try {
       await api.patch(`/configurazioni/${id}/toggle`)
@@ -1058,6 +1098,11 @@ function ConfigManager({ tipo, label, color, onChange }) {
           <p className="text-gray-500 mb-3">
             {search ? 'Nessun risultato' : 'Nessuna voce ancora configurata'}
           </p>
+          {!search && defaults && (
+            <button type="button" disabled={importing} onClick={importDefaults} className="mb-2 block mx-auto bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-light disabled:opacity-50">
+              {importing ? 'Caricamento...' : 'Carica domande predefinite'}
+            </button>
+          )}
           {!search && (
             <button onClick={() => { setEditing(null); setShowForm(true) }} className="text-primary hover:underline">
               + Aggiungi la prima voce
@@ -1176,7 +1221,11 @@ function ConfigForm({ tipo, label, item, onClose, onSaved }) {
         <form onSubmit={handleSubmit} className="p-5 space-y-3">
           <div>
             <label className="block text-sm font-medium mb-1">Label <span className="text-red-500">*</span></label>
-            <input required autoFocus value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+            {tipo.startsWith('checklist_') ? (
+              <textarea required autoFocus rows={3} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            ) : (
+              <input required autoFocus value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Codice</label>
