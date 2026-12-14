@@ -251,7 +251,8 @@ const [reparti, setReparti] = useState([])
 
   const livelloAttuale = getLivelloFromKaizen(kaizen)
   const indiceLivello = LIVELLI.indexOf(livelloAttuale)
-  const tabs = livelloAttuale === 'Standard' && kaizen?.standard_v2 ? buildStandardV2Tabs(isAdmin) : buildTabsForLivello(livelloAttuale, isAdmin)
+  const isStandard = livelloAttuale === 'Standard'
+  const tabs = isStandard ? buildStandardV2Tabs(isAdmin) : buildTabsForLivello(livelloAttuale, isAdmin)
 
   const isLocked = kaizen?.stato === 'Chiuso' || kaizen?.stato === 'Cancelled'
 
@@ -1031,8 +1032,8 @@ locked={isLocked}
         </div>
       )}
 
-      <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} onPersist={() => saveKaizen(false)} />
-        {activeTab === 'v2_rca' && kaizen.standard_v2 && (
+      {isStandard && <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} onPersist={() => saveKaizen(false)} />}
+        {activeTab === 'v2_rca' && isStandard && (
           <div className="mt-6">
             <FigliTab
               kaizenId={id}
@@ -1067,8 +1068,8 @@ locked={isLocked}
 
       {activeTab === 'valutazione' && isAdmin && (
         <div className="space-y-6">
-          {!kaizen.standard_v2 && <StandardElementsTab kaizen={kaizen} />}
-          {kaizen.standard_v2 ? <TeamAuditTab kaizen={kaizen} setKaizen={setKaizen} /> : <CountermeasureLadderTab kaizen={kaizen} />}
+          {!isStandard && <StandardElementsTab kaizen={kaizen} />}
+          {isStandard ? <TeamAuditTab kaizen={kaizen} setKaizen={setKaizen} /> : <CountermeasureLadderTab kaizen={kaizen} />}
         </div>
       )}
 
