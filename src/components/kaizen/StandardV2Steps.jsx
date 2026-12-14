@@ -60,11 +60,6 @@ const GEMBA_CHECKS = [
 
 const AP_STEP_GEMBA = 'std_v2_gemba'
 
-const CARL_STATI = [
-  { id: 'da_inserire', label: 'Da inserire in CARL' },
-  { id: 'inserito', label: 'Inserito in CARL' },
-]
-
 const uid = () => globalThis.crypto?.randomUUID?.() || `id_${Date.now()}_${Math.random().toString(16).slice(2)}`
 
 const num = value => {
@@ -98,6 +93,258 @@ function updateStep(setKaizen, stepId, patch) {
       },
     }
   })
+}
+
+const CARL_TIPI = [
+  { id: 'cartellino', label: 'TAG' },
+  { id: 'sug', label: 'SUG' },
+  { id: 'sug_minipillar', label: 'SUG - Minipillar' },
+]
+
+const CARL_PRIORITA = [
+  { id: 'bassa', label: 'Bassa' },
+  { id: 'media', label: 'Media' },
+  { id: 'alta', label: 'Alta' },
+  { id: 'urgente', label: 'Urgente' },
+]
+
+const CARL_BADGE = {
+  REQUEST: 'bg-amber-100 text-amber-800',
+  AWAITINGREAL: 'bg-blue-100 text-blue-800',
+  FINISHED: 'bg-green-100 text-green-800',
+  CLOSED: 'bg-gray-200 text-gray-700',
+  DENIED: 'bg-red-100 text-red-700',
+}
+
+function stessoNome(a, b) {
+  const norm = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\b0+(\d)/g, '$1')
+  return Boolean(norm(a)) && norm(a) === norm(b)
+}
+
+function macchineLinea(linea) {
+  const trovate = []
+  const visita = node => {
+    if (!node || typeof node !== 'object') return
+    ;(Array.isArray(node.macchine) ? node.macchine : []).forEach(macchina => {
+      if (macchina?.nome && macchina.attivo !== false) trovate.push({ nome: macchina.nome, carl_code: String(macchina.carl_code || '').trim().toUpperCase() })
+    })
+    ;['aree', 'areas', 'children', 'figli'].forEach(key => (Array.isArray(node[key]) ? node[key] : []).forEach(child => {
+      if (child?.attivo !== false) visita(child)
+    }))
+  }
+  visita(linea)
+  return trovate
+}
+
+function useCarlAnagrafica(kaizen) {
+  const [dati, setDati] = useState({ linea: '', macchine: [], destinatari: {} })
+  useEffect(() => {
+    let attivo = true
+    Promise.allSettled([api.get('/reparti/'), api.get('/carl/destinatari')]).then(([repartiRes, destRes]) => {
+      if (!attivo) return
+      const reparti = repartiRes.status === 'fulfilled' && Array.isArray(repartiRes.value.data) ? repartiRes.value.data : []
+      const cerca = pool => pool.flatMap(item => (Array.isArray(item.linee) ? item.linee : [])).find(item => stessoNome(item.nome, kaizen?.linea))
+      const linea = cerca(reparti.filter(item => stessoNome(item.nome, kaizen?.reparto))) || cerca(reparti)
+      setDati({
+        linea: String(linea?.carl_code || '').trim().toUpperCase(),
+        macchine: macchineLinea(linea),
+        destinatari: destRes.status === 'fulfilled' ? destRes.value.data || {} : {},
+      })
+    })
+    return () => { attivo = false }
+  }, [kaizen?.reparto, kaizen?.linea])
+  return dati
+}
+
+function CarlCell({ plan, legacy, locked, onSend, onOpen }) {
+  const carl = plan.carl
+  if (carl?.id) {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => onOpen(carl)} className="font-mono text-xs font-semibold text-primary hover:underline">{carl.codice || 'Apri'}</button>
+        <span className={`rounded px-1.5 py-0.5 text-xs ${CARL_BADGE[carl.stato] || 'bg-gray-100 text-gray-700'}`}>{carl.stato_label || carl.stato || '—'}</span>
+      </div>
+    )
+  }
+  if (plan.carl_invio) {
+    return <span className="text-xs text-amber-800">{plan.carl_invio.stato === 'da_verificare' ? 'Esito da verificare in CARL' : 'Invio in corso'}</span>
+  }
+  if (legacy === 'inserito') return <span className="text-xs text-green-800">Inserito in CARL</span>
+  if (locked) return <span className="text-xs text-gray-400">—</span>
+  return (
+    <button type="button" onClick={() => onSend(plan)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-light">
+      Invia a CARL
+    </button>
+  )
+}
+
+function CarlSendModal({ plan, kaizen, anagrafica, onClose, onSent }) {
+  const [form, setForm] = useState(() => ({
+    origine: 'cartellino',
+    priorita: 'media',
+    titolo: plan.titolo || '',
+    descrizione: plan.descrizione || '',
+    proposta: '',
+    macchina: anagrafica.macchine.some(item => stessoNome(item.nome, plan.macchina || kaizen.macchina)) ? (anagrafica.macchine.find(item => stessoNome(item.nome, plan.macchina || kaizen.macchina))?.nome || '') : '',
+  }))
+  const [busy, setBusy] = useState(false)
+  const [errore, setErrore] = useState('')
+  const set = patch => setForm(current => ({ ...current, ...patch }))
+  const isSug = form.origine !== 'cartellino'
+  const destinatario = anagrafica.destinatari?.[form.origine] || ''
+  const macchina = anagrafica.macchine.find(item => item.nome === form.macchina)
+
+  const invia = async event => {
+    event.preventDefault()
+    if (busy) return
+    if (!form.titolo.trim()) { setErrore('Inserisci il titolo'); return }
+    if (isSug && !form.proposta.trim()) { setErrore('Inserisci il miglioramento proposto'); return }
+    const tipo = CARL_TIPI.find(item => item.id === form.origine)?.label || ''
+    if (!window.confirm(`Creare un ${tipo} reale in CARL${destinatario ? `, destinato a ${destinatario}` : ''}? Le foto non saranno inviate.`)) return
+    setBusy(true)
+    setErrore('')
+    try {
+      const res = await api.post('/carl/cartellini', {
+        titolo: form.titolo.trim().slice(0, 300),
+        descrizione: form.descrizione.trim(),
+        priorita: form.priorita,
+        origine: form.origine,
+        proposta: isSug ? form.proposta.trim() : '',
+        macchina_carl: macchina?.carl_code || '',
+        linea_carl: anagrafica.linea,
+        riferimento: `${kaizen.numero || ''} / ${plan.numero || ''}`.trim(),
+        action_plan_id: plan._id,
+      })
+      onSent(res.data)
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setErrore(typeof detail === 'string' ? detail : 'Invio a CARL non riuscito')
+      if (err.response?.status === 409 || err.response?.status === 502) onSent(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div role="dialog" aria-modal="true" aria-label="Invia a CARL" className="w-full max-w-xl rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between rounded-t-xl bg-primary px-5 py-3 text-white">
+          <h2 className="font-semibold">Invia a CARL · {plan.numero}</h2>
+          <button type="button" disabled={busy} aria-label="Chiudi" onClick={onClose} className="rounded p-1 hover:bg-white/10"><X size={18} /></button>
+        </div>
+        <form onSubmit={invia} className="max-h-[80vh] space-y-3 overflow-y-auto p-5">
+          {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="carl-tipo">Tipo</label>
+              <select id="carl-tipo" value={form.origine} onChange={event => set({ origine: event.target.value })} className={input}>
+                {CARL_TIPI.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="carl-priorita">Priorità</label>
+              <select id="carl-priorita" value={form.priorita} onChange={event => set({ priorita: event.target.value })} className={input}>
+                {CARL_PRIORITA.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className={label} htmlFor="carl-titolo">Titolo</label>
+            <input id="carl-titolo" required maxLength={300} value={form.titolo} onChange={event => set({ titolo: event.target.value })} className={input} />
+          </div>
+          <div>
+            <label className={label} htmlFor="carl-descrizione">Descrizione</label>
+            <textarea id="carl-descrizione" rows={3} maxLength={3500} value={form.descrizione} onChange={event => set({ descrizione: event.target.value })} className={input} />
+          </div>
+          {isSug && (
+            <div>
+              <label className={label} htmlFor="carl-proposta">Miglioramento proposto</label>
+              <textarea id="carl-proposta" rows={3} maxLength={4000} value={form.proposta} onChange={event => set({ proposta: event.target.value })} className={input} />
+            </div>
+          )}
+          <div>
+            <label className={label} htmlFor="carl-macchina">Macchina</label>
+            <select id="carl-macchina" value={form.macchina} onChange={event => set({ macchina: event.target.value })} className={input}>
+              <option value="">{anagrafica.macchine.length ? 'Nessuna macchina' : 'Nessuna macchina in anagrafica'}</option>
+              {anagrafica.macchine.map(item => <option key={item.nome} value={item.nome}>{item.nome}{item.carl_code ? ` · ${item.carl_code}` : ''}</option>)}
+            </select>
+          </div>
+          <div className="text-xs text-gray-500">
+            Linea CARL: {anagrafica.linea || '—'} · Destinatario: {destinatario || '—'}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" disabled={busy} onClick={onClose} className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50">Annulla</button>
+            <button type="submit" disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
+              {busy ? 'Invio...' : 'Conferma e invia'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function CarlDetailModal({ carl, onClose }) {
+  const [detail, setDetail] = useState(null)
+  const [errore, setErrore] = useState('')
+  useEffect(() => {
+    let attivo = true
+    api.get(`/carl/cartellini/${carl.id}`)
+      .then(res => { if (attivo) setDetail(res.data) })
+      .catch(err => { if (attivo) setErrore(err.response?.data?.detail || 'Lettura CARL non riuscita') })
+    return () => { attivo = false }
+  }, [carl.id])
+  const giorno = value => {
+    const date = value ? new Date(value) : null
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('it-IT') : ''
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div role="dialog" aria-modal="true" aria-label={`Cartellino ${carl.codice || ''}`} className="w-full max-w-lg rounded-xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between rounded-t-xl bg-primary px-5 py-3 text-white">
+          <h2 className="font-semibold">{carl.codice}</h2>
+          <button type="button" aria-label="Chiudi" onClick={onClose} className="rounded p-1 hover:bg-white/10"><X size={18} /></button>
+        </div>
+        <div className="max-h-[70vh] space-y-3 overflow-y-auto p-5 text-sm">
+          {errore && <p role="alert" className="text-red-700">{errore}</p>}
+          {!detail && !errore && <p className="text-gray-500">Caricamento...</p>}
+          {detail && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded px-1.5 py-0.5 text-xs ${CARL_BADGE[detail.stato] || 'bg-gray-100 text-gray-700'}`}>{detail.stato_label}</span>
+                <span className="text-xs text-gray-500">Aperto il {giorno(detail.data)}</span>
+                {detail.ordine_lavoro && <span className="text-xs text-gray-500">· Ordine di lavoro creato</span>}
+              </div>
+              <div className="font-medium text-gray-800">{detail.descrizione}</div>
+              {detail.testo && <p className="whitespace-pre-line text-gray-700">{detail.testo}</p>}
+              <ol className="space-y-1.5">
+                {(detail.storico || []).map((row, index) => (
+                  <li key={index} className="flex gap-2">
+                    <span className="w-24 shrink-0 text-xs text-gray-500">{giorno(row.data)}</span>
+                    <span><span className="font-medium">{row.stato_label}</span>{row.commento && <span className="block text-xs text-gray-600">{row.commento}</span>}</span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function useCarlStati(plans) {
+  const [stati, setStati] = useState({})
+  const ids = plans.map(plan => plan.carl?.id).filter(Boolean).join('|')
+  useEffect(() => {
+    if (!ids) return
+    let attivo = true
+    api.post('/carl/stati', { ids: ids.split('|') })
+      .then(res => { if (attivo) setStati(res.data?.items || {}) })
+      .catch(() => {})
+    return () => { attivo = false }
+  }, [ids])
+  return plans.map(plan => (plan.carl?.id && stati[plan.carl.id] ? { ...plan, carl: { ...plan.carl, ...stati[plan.carl.id] } } : plan))
 }
 
 function StepCard({ title, subtitle, children }) {
@@ -502,7 +749,6 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
     const attuale = current.checklist || {}
     return { ...current, checklist: { ...attuale, [key]: { ...(attuale[key] || {}), ...patch } } }
   })
-  const setCarl = (apId, stato) => set(current => ({ ...current, carl: { ...(current.carl || {}), [apId]: stato } }))
 
   return (
     <div className="space-y-6">
@@ -579,14 +825,18 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
       </StepCard>
 
       <StepCard title="RIPRISTINO DELLE CONDIZIONI DI BASE">
-        <RipristinoActionPlans kaizen={kaizen} kaizenId={kaizenId} carl={carl} onCarl={setCarl} locked={locked} />
+        <RipristinoActionPlans kaizen={kaizen} kaizenId={kaizenId} carl={carl} locked={locked} />
       </StepCard>
     </div>
   )
 }
 
-function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
+function RipristinoActionPlans({ kaizen, kaizenId, carl, locked }) {
   const [plans, setPlans] = useState([])
+  const [invio, setInvio] = useState(null)
+  const [dettaglio, setDettaglio] = useState(null)
+  const anagrafica = useCarlAnagrafica(kaizen)
+  const piani = useCarlStati(plans)
   const [loading, setLoading] = useState(true)
   const [errore, setErrore] = useState('')
   const [form, setForm] = useState(null)
@@ -641,7 +891,7 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {plans.map(plan => (
+              {piani.map(plan => (
                 <tr key={plan._id} onClick={() => !locked && setForm({ plan })} className={locked ? '' : 'cursor-pointer hover:bg-gray-50'}>
                   <td className="px-3 py-2 font-mono text-xs text-gray-500">{plan.numero}</td>
                   <td className="px-3 py-2 font-medium">{plan.titolo}</td>
@@ -649,15 +899,7 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
                   <td className="px-3 py-2 text-gray-600">{formatDate(plan.data_scadenza)}</td>
                   <td className="px-3 py-2 text-gray-600">{plan.stato || '—'}</td>
                   <td className="px-3 py-2" onClick={event => event.stopPropagation()}>
-                    <select
-                      value={carl[plan._id] || 'da_inserire'}
-                      disabled={locked}
-                      onChange={event => onCarl(plan._id, event.target.value)}
-                      aria-label={`Stato CARL ${plan.numero || ''}`}
-                      className={`w-full rounded-lg border px-2 py-1.5 text-xs ${(carl[plan._id] || 'da_inserire') === 'inserito' ? 'border-green-300 bg-green-50 text-green-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}
-                    >
-                      {CARL_STATI.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-                    </select>
+                    <CarlCell plan={plan} legacy={carl[plan._id]} locked={locked} onSend={setInvio} onOpen={setDettaglio} />
                   </td>
                 </tr>
               ))}
@@ -665,6 +907,16 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
           </table>
         </div>
       )}
+      {invio && (
+        <CarlSendModal
+          plan={invio}
+          kaizen={kaizen}
+          anagrafica={anagrafica}
+          onClose={() => setInvio(null)}
+          onSent={result => { if (result) setInvio(null); load() }}
+        />
+      )}
+      {dettaglio && <CarlDetailModal carl={dettaglio} onClose={() => setDettaglio(null)} />}
       {form && (
         <ActionPlanFormShared
           plan={form.plan}
@@ -790,7 +1042,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
     })
     setActive('')
   }
-  const setCarl = (apId, stato) => updateStep(setKaizen, 'rca', currentDati => ({ ...currentDati, carl: { ...(currentDati.carl || {}), [apId]: stato } }))
 
   const apri = async rootCause => {
     const ok = await persist()
@@ -894,7 +1145,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
             </button>
           )}
         </div>
-        <PlanTable plans={pianiPerdita} carl={carl} onCarl={setCarl} locked={locked} loading={loading} onOpen={plan => setForm({ plan, prefill: null })} />
+        <PlanTable plans={pianiPerdita} kaizen={kaizen} carl={carl} locked={locked} loading={loading} onOpen={plan => setForm({ plan, prefill: null })} onReload={load} />
       </StepCard>
 
       {form && (
@@ -909,7 +1160,11 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
   )
 }
 
-function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
+function PlanTable({ plans, kaizen, carl, locked, loading, onOpen, onReload }) {
+  const [invio, setInvio] = useState(null)
+  const [dettaglio, setDettaglio] = useState(null)
+  const anagrafica = useCarlAnagrafica(kaizen)
+  const piani = useCarlStati(plans)
   const formatDate = value => {
     if (!value) return '—'
     const date = new Date(value)
@@ -917,6 +1172,7 @@ function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
   }
   if (!loading && plans.length === 0) return <Empty>Nessun Action Plan.</Empty>
   return (
+    <>
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full text-sm min-w-[720px]">
         <thead className="bg-gray-50 text-xs uppercase text-gray-500">
@@ -930,8 +1186,7 @@ function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {plans.map(plan => {
-            const stato = carl[plan._id] || 'da_inserire'
+          {piani.map(plan => {
             return (
               <tr key={plan._id} onClick={() => !locked && onOpen(plan)} className={locked ? '' : 'cursor-pointer hover:bg-gray-50'}>
                 <td className="px-3 py-2 font-mono text-xs text-gray-500">{plan.numero}</td>
@@ -940,15 +1195,7 @@ function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
                 <td className="px-3 py-2 text-gray-600">{formatDate(plan.data_scadenza)}</td>
                 <td className="px-3 py-2 text-gray-600">{plan.stato || '—'}</td>
                 <td className="px-3 py-2" onClick={event => event.stopPropagation()}>
-                  <select
-                    value={stato}
-                    disabled={locked}
-                    onChange={event => onCarl(plan._id, event.target.value)}
-                    aria-label={`Stato CARL ${plan.numero || ''}`}
-                    className={`w-full rounded-lg border px-2 py-1.5 text-xs ${stato === 'inserito' ? 'border-green-300 bg-green-50 text-green-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}
-                  >
-                    {CARL_STATI.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
+                  <CarlCell plan={plan} legacy={carl[plan._id]} locked={locked} onSend={setInvio} onOpen={setDettaglio} />
                 </td>
               </tr>
             )
@@ -956,6 +1203,17 @@ function PlanTable({ plans, carl, onCarl, locked, loading, onOpen }) {
         </tbody>
       </table>
     </div>
+    {invio && (
+      <CarlSendModal
+        plan={invio}
+        kaizen={kaizen}
+        anagrafica={anagrafica}
+        onClose={() => setInvio(null)}
+        onSent={result => { if (result) setInvio(null); onReload() }}
+      />
+    )}
+    {dettaglio && <CarlDetailModal carl={dettaglio} onClose={() => setDettaglio(null)} />}
+    </>
   )
 }
 
