@@ -145,6 +145,7 @@ export default function KaizenGantMasterPlan({ kaizen, onSaved, value, onChange,
   const [dragState, setDragState] = useState(null)
   const [selectedActivityIds, setSelectedActivityIds] = useState(null)
   const [saveError, setSaveError] = useState('')
+  const [durationDraft, setDurationDraft] = useState(null)
   const saveInFlight = useRef(false)
   const gridScrollRef = useRef(null)
   const [gridWidth, setGridWidth] = useState(0)
@@ -678,9 +679,10 @@ function getDurationLabel(interval) {
   }
 
   function setDurationCount(value) {
+    setDurationDraft(value)
     const parsed = parseInt(value)
 
-    if (isNaN(parsed)) return
+    if (isNaN(parsed) || parsed < 1) return
 
     const maximum = granularity === 'day'
       ? 366
@@ -759,16 +761,16 @@ function getDurationLabel(interval) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end">
           {/* Granularità */}
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">Granularità</label>
-            <div className="flex bg-gray-100 rounded-lg p-1 gap-1">
+            <div className="flex flex-wrap bg-gray-100 rounded-lg p-1 gap-1">
               {GRANULARITIES.map(g => (
                 <button
                   key={g.id}
                   onClick={() => setGranularity(g.id)}
-                  className={`flex-1 px-2 py-1 text-xs rounded-md transition-all ${
+                  className={`flex-1 whitespace-nowrap px-2 py-1 text-xs rounded-md transition-all ${
                     granularity === g.id
                       ? 'bg-white text-primary shadow-sm font-medium'
                       : 'text-gray-600 hover:bg-gray-200'
@@ -787,7 +789,7 @@ function getDurationLabel(interval) {
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full border rounded px-2 py-1 text-sm"
+              className="w-full min-w-0 border rounded px-2 py-1 text-sm"
             />
           </div>
 
@@ -817,9 +819,10 @@ function getDurationLabel(interval) {
                       ? 60
                       : 20
               }
-              value={durationCount}
+              value={durationDraft ?? String(durationCount)}
               onChange={(e) => setDurationCount(e.target.value)}
-              className="w-full border rounded px-2 py-1 text-sm"
+              onBlur={() => setDurationDraft(null)}
+              className="w-full min-w-0 border rounded px-2 py-1 text-sm"
             />
           </div>
 
