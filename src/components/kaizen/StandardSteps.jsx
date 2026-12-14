@@ -1367,6 +1367,7 @@ function DocumentSearch({ documents, excludedIds, onPick, id }) {
       <input
         id={id}
         type="search"
+        aria-label="Cerca OPL o SOP"
         autoComplete="off"
         value={query}
         onChange={event => { setQuery(event.target.value); setOpen(true) }}
@@ -1447,21 +1448,19 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
     <div className="space-y-6">
       <StepCard title="8 · STANDARDIZZAZIONE">
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
+        {standards.length > 0 && (
+          <div className="hidden lg:grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_2rem] gap-4 px-3 text-xs font-bold uppercase text-gray-600">
+            <span>Soluzione / Implementazione</span>
+            <span>Descrizione</span>
+            <span>Allega procedura</span>
+            <span />
+          </div>
+        )}
         {standards.map(row => (
-          <article key={row.id} className="rounded-lg border p-3 space-y-3">
-            <div className="flex justify-end">
-              {!locked && (
-                <button type="button" onClick={() => { if (confirm('Rimuovere questo standard?')) setStandards(rows => rows.filter(item => item.id !== row.id)) }} className="rounded border border-gray-300 px-3 py-1 text-xs hover:bg-gray-50">
-                  Rimuovi
-                </button>
-              )}
-            </div>
-            <div>
-              <label className={label} htmlFor={`std-imp-${row.id}`}>Soluzione</label>
-              <input id={`std-imp-${row.id}`} value={row.improvement || ''} disabled={locked} onChange={event => patch(row.id, { improvement: event.target.value })} className={input} />
-            </div>
-            <div>
-              <span className={label}>Implementazione</span>
+          <article key={row.id} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_2rem] gap-4 rounded-lg border p-3 items-start">
+            <div className="space-y-2 min-w-0">
+              <label className="block text-xs font-bold uppercase text-gray-600 lg:hidden" htmlFor={`std-imp-${row.id}`}>Soluzione / Implementazione</label>
+              <input id={`std-imp-${row.id}`} aria-label="Soluzione" value={row.improvement || ''} disabled={locked} onChange={event => patch(row.id, { improvement: event.target.value })} className={input} />
               <div role="group" aria-label="Implementazione" className="flex gap-2">
                 {IMPLEMENTAZIONI.map(item => (
                   <button
@@ -1470,31 +1469,34 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
                     disabled={locked}
                     aria-pressed={row.implementazione === item.id}
                     onClick={() => patch(row.id, { implementazione: row.implementazione === item.id ? '' : item.id })}
-                    className={`rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60 ${row.implementazione === item.id ? 'border-primary bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium disabled:opacity-60 ${row.implementazione === item.id ? 'border-primary bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="space-y-2">
-              <span className={label}>Procedura</span>
+            <div className="min-w-0">
+              <label className="block text-xs font-bold uppercase text-gray-600 mb-1 lg:hidden" htmlFor={`std-chg-${row.id}`}>Descrizione</label>
+              <textarea id={`std-chg-${row.id}`} aria-label="Descrizione" rows={3} value={row.change || ''} disabled={locked} onChange={event => patch(row.id, { change: event.target.value })} className={input} />
+            </div>
+            <div className="space-y-2 min-w-0">
+              <span className="block text-xs font-bold uppercase text-gray-600 lg:hidden">Allega procedura</span>
               {(row.documents || []).map(entry => (
-                <div key={entry.id} className="flex items-center gap-2 min-w-0">
-                  <button type="button" onClick={() => setPreview(documents.find(doc => doc._id === entry.id) || null)} className="min-w-0 flex-1 truncate rounded border bg-gray-50 px-2 py-2 text-left text-sm text-primary hover:underline">
+                <div key={entry.id} className="flex items-center gap-1 min-w-0">
+                  <button type="button" onClick={() => setPreview(documents.find(doc => doc._id === entry.id) || null)} className="min-w-0 flex-1 truncate rounded border bg-gray-50 px-2 py-1.5 text-left text-sm text-primary hover:underline" title={entry.label}>
                     {entry.label || 'Documento collegato'}
                   </button>
                   {!locked && (
-                    <button type="button" aria-label="Scollega documento" onClick={() => patch(row.id, { documents: row.documents.filter(item => item.id !== entry.id) })} className="rounded p-2 text-gray-500 hover:bg-gray-100">
+                    <button type="button" aria-label="Scollega documento" onClick={() => patch(row.id, { documents: row.documents.filter(item => item.id !== entry.id) })} className="rounded p-1.5 text-gray-500 hover:bg-gray-100">
                       <X size={14} />
                     </button>
                   )}
                 </div>
               ))}
               {!locked && (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-1" htmlFor={`std-doc-${row.id}`}>Allega esistente</label>
+                <div className="flex gap-2 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <DocumentSearch
                       id={`std-doc-${row.id}`}
                       documents={documents}
@@ -1502,13 +1504,17 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
                       onPick={doc => addDocument(row.id, doc)}
                     />
                   </div>
-                  <div>
-                    <span className="block text-xs text-gray-500 mb-1">Allega nuovo</span>
-                    <button type="button" onClick={() => setCreating({ rowId: row.id, titolo: row.improvement || row.change || '', mode: 'choice' })} className="w-full rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-gray-50">
-                      Nuova OPL / SOP
-                    </button>
-                  </div>
+                  <button type="button" onClick={() => setCreating({ rowId: row.id, titolo: row.improvement || row.change || '', mode: 'choice' })} className="shrink-0 rounded-lg border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-gray-50">
+                    Nuova OPL / SOP
+                  </button>
                 </div>
+              )}
+            </div>
+            <div className="flex lg:justify-end">
+              {!locked && (
+                <button type="button" aria-label="Rimuovi standard" title="Rimuovi" onClick={() => { if (confirm('Rimuovere questo standard?')) setStandards(rows => rows.filter(item => item.id !== row.id)) }} className="rounded p-1.5 text-red-500 hover:bg-red-50">
+                  <X size={16} />
+                </button>
               )}
             </div>
           </article>
