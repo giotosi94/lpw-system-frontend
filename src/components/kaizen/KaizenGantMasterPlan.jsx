@@ -138,12 +138,14 @@ function groupColsByYear(columns) {
 /**
  * KaizenGantMasterPlan — Gant configurabile (settimana/mese/trimestre)
  */
-export default function KaizenGantMasterPlan({ title = '', lockable = false, canModify = true, kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
+export default function KaizenGantMasterPlan({ title = '', lockable = true, canModify: canModifyProp = true, kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
   const isControlled = typeof onChange === 'function'
   const savedGant = isControlled ? (value || null) : (kaizen?.gant_master_plan || null)
   const [data, setData] = useState(savedGant || getDefaultGantData())
   const [editingStepId, setEditingStepId] = useState(null)
   const [editMode, setEditMode] = useState(false)
+  const kaizenChiuso = kaizen?.stato === 'Chiuso' || kaizen?.stato === 'Cancelled'
+  const canModify = canModifyProp && !kaizenChiuso
   const canEdit = !lockable || (canModify && editMode)
   const [saving, setSaving] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
