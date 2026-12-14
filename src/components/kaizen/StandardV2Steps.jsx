@@ -113,7 +113,7 @@ function StepCard({ title, subtitle, children }) {
 }
 
 export default function StandardV2Steps({ activeTab, kaizen, setKaizen, kaizenId, locked = false, onPersist }) {
-  if (!kaizen?.standard_v2 || !STANDARD_V2_TAB_IDS.includes(activeTab)) return null
+  if (!kaizen || !STANDARD_V2_TAB_IDS.includes(activeTab)) return null
   const persist = async () => (onPersist ? onPersist() : true)
   if (activeTab === 'v2_deployment') return <DeploymentStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} />
   if (activeTab === 'v2_gemba') return <GembaStep kaizen={kaizen} setKaizen={setKaizen} kaizenId={kaizenId} locked={locked} />
@@ -121,7 +121,7 @@ export default function StandardV2Steps({ activeTab, kaizen, setKaizen, kaizenId
   if (activeTab === 'v2_risultati') return <RisultatiStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} />
   if (activeTab === 'v2_standardizzazione') return <StandardizzazioneStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} persist={persist} />
   if (activeTab === 'v2_espansione') return <EspansioneStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} persist={persist} />
-  return <ObiettiviStep kaizen={kaizen} setKaizen={setKaizen} />
+  return <ObiettiviStep kaizen={kaizen} setKaizen={setKaizen} locked={locked} />
 }
 
 function DeploymentStep({ kaizen, setKaizen, locked }) {
@@ -129,20 +129,30 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   const fonte = dati.fonte || 'manuale'
   const perdite = Array.isArray(dati.perdite) ? dati.perdite : []
   const selezionate = Array.isArray(dati.selezionate) ? dati.selezionate : []
+  const vociWaste = Array.isArray(dati.voci_waste) ? dati.voci_waste : []
   const set = patch => updateStep(setKaizen, 'deployment', patch)
-  const total = perdite.reduce((sum, item) => sum + (num(item.value) || 0), 0)
   const sorted = [...perdite].sort((a, b) => (num(b.value) || 0) - (num(a.value) || 0))
   const unita = [...new Set(perdite.map(item => item.unit).filter(Boolean))]
   const unitaComune = unita.length === 1 ? unita[0] : ''
+  const perditeFonte = sorted.filter(item => (fonte === 'stain' ? item.fonte === 'stain' : item.fonte !== 'stain' && item.fonte !== 'waste_rework'))
+  const totaleFonte = perditeFonte.reduce((sum, item) => sum + (num(item.value) || 0), 0)
 
-  const sostituisci = (items, extra = {}) => {
-    if (perdite.length && !confirm(`Sostituire le ${perdite.length} perdite attuali con quelle caricate?`)) return
-    set(current => ({ ...current, ...extra, perdite: items, selezionate: [] }))
+  const sostituisciStain = (items, extra = {}) => {
+    const attuali = perdite.filter(item => item.fonte === 'stain')
+    if (attuali.length && !confirm(`Sostituire le ${attuali.length} perdite STAIN attuali con quelle caricate?`)) return
+    set(current => ({
+      ...current,
+      ...extra,
+      perdite: [...(current.perdite || []).filter(item => item.fonte !== 'stain'), ...items],
+      selezionate: [],
+    }))
   }
+
   const toggle = id => set(current => {
     const attuali = Array.isArray(current.selezionate) ? current.selezionate : []
     return { ...current, selezionate: attuali.includes(id) ? attuali.filter(item => item !== id) : [...attuali, id] }
   })
+
   const rimuovi = id => set(current => ({
     ...current,
     perdite: (current.perdite || []).filter(item => item.id !== id),
@@ -150,7 +160,7 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   }))
 
   return (
-    <StepCard title="2 · DEPLOYMENT DELLE PERDITE" subtitle="Scegli la fonte, genera il Pareto e seleziona le perdite da attaccare">
+    <StepCard title="2 · DEPLOYMENT DELLE PERDITE" subtitle="Scegli la fonte e genera il Pareto delle perdite">
       <div className="max-w-sm">
         <label className={label} htmlFor="std-v2-fonte">Fonte dati</label>
         <select
@@ -166,35 +176,34 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
         </select>
       </div>
 
-      {fonte === 'stain' && (
-        <StainLoader meta={dati.stain} locked={locked} onLoad={(items, meta) => sostituisci(items, { stain: meta })} />
-      )}
       {fonte === 'waste_rework' && (
         <WasteReworkPareto
-          items={perdite}
           config={dati.waste_config}
-          onApply={items => set(current => ({
-            ...current,
-            perdite: items.map(item => ({ ...item, unit: 'kg', fonte: 'waste_rework' })),
-            selezionate: [],
-          }))}
           onConfigChange={config => set({ waste_config: config })}
+          selected={vociWaste}
+          onSelect={voci => set({ voci_waste: voci })}
+          locked={locked}
         />
       )}
+
+      {fonte === 'stain' && (
+        <StainLoader meta={dati.stain} locked={locked} onLoad={(items, meta) => sostituisciStain(items, { stain: meta })} />
+      )}
+
       {fonte === 'manuale' && !locked && (
         <ManualLossForm onAdd={row => set(current => ({ ...current, perdite: [...(current.perdite || []), row] }))} />
       )}
 
-      {perdite.length === 0 ? (
+      {fonte !== 'waste_rework' && (perditeFonte.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
-          Nessuna perdita: carica i dati dalla fonte scelta oppure inseriscili a mano.
+          {fonte === 'stain' ? 'Nessuna perdita: carica i dati da STAIN.' : 'Nessuna perdita: inseriscile a mano.'}
         </div>
       ) : (
         <>
           <ParetoChart
-            losses={sorted.map(item => ({ id: item.id, label: item.label, value: num(item.value) || 0 }))}
+            losses={perditeFonte.map(item => ({ id: item.id, label: item.label, value: num(item.value) || 0 }))}
             title="Pareto delle perdite"
-            subtitle="Deployment - Standard Kaizen"
+            subtitle={fonte === 'stain' ? 'STAIN' : 'Inserimento manuale'}
             targetPercent={80}
             unit={unitaComune}
           />
@@ -202,16 +211,15 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
-                  <th className="px-3 py-2 text-left w-28">Da attaccare</th>
+                  <th className="px-3 py-2 text-left w-24">Seleziona</th>
                   <th className="px-3 py-2 text-left">Perdita</th>
                   <th className="px-3 py-2 text-right">Valore</th>
                   <th className="px-3 py-2 text-right">% sul totale</th>
-                  <th className="px-3 py-2 text-left">Fonte</th>
                   <th className="px-3 py-2 w-10"><span className="sr-only">Rimuovi</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {sorted.map(item => {
+                {perditeFonte.map(item => {
                   const valore = num(item.value) || 0
                   const scelta = selezionate.includes(item.id)
                   return (
@@ -221,15 +229,14 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
                           type="checkbox"
                           checked={scelta}
                           disabled={locked}
-                          aria-label={`Attacca ${item.label}`}
+                          aria-label={`Seleziona ${item.label}`}
                           onChange={() => toggle(item.id)}
                           className="w-4 h-4"
                         />
                       </td>
                       <td className={`px-3 py-2 ${scelta ? 'font-semibold' : ''}`}>{item.label}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{fmt(valore)}{item.unit ? ` ${item.unit}` : ''}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-gray-500">{total > 0 ? `${fmt(valore / total * 100)}%` : '—'}</td>
-                      <td className="px-3 py-2 text-xs text-gray-500">{FONTI.find(f => f.id === item.fonte)?.label || 'Manuale'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-gray-500">{totaleFonte > 0 ? `${fmt(valore / totaleFonte * 100)}%` : '—'}</td>
                       <td className="px-3 py-2 text-right">
                         {!locked && (
                           <button type="button" onClick={() => rimuovi(item.id)} aria-label={`Rimuovi ${item.label}`} className="p-1 rounded text-red-500 hover:bg-red-50">
@@ -243,13 +250,8 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-gray-600">
-            {selezionate.length === 0
-              ? 'Seleziona almeno una perdita da attaccare: per ognuna verrà creata una riga negli Obiettivi.'
-              : `${selezionate.length} ${selezionate.length === 1 ? 'perdita selezionata' : 'perdite selezionate'}: compaiono nello step Obiettivi.`}
-          </p>
         </>
-      )}
+      ))}
     </StepCard>
   )
 }
@@ -395,36 +397,35 @@ function ManualLossForm({ onAdd }) {
   )
 }
 
-function ObiettiviStep({ kaizen, setKaizen }) {
-  const deployment = stepDati(kaizen, 'deployment')
-  const selezionate = Array.isArray(deployment.selezionate) ? deployment.selezionate : []
-  const perdite = (Array.isArray(deployment.perdite) ? deployment.perdite : []).filter(item => selezionate.includes(item.id))
+function righeObiettivi(kaizen) {
   const salvate = stepDati(kaizen, 'obiettivi').righe
-  const righeSalvate = Array.isArray(salvate) ? salvate : []
-  const righe = perdite.map(perdita => {
-    const salvata = righeSalvate.find(row => row.perdita_id === perdita.id)
-    return {
-      perdita_id: perdita.id,
-      perdita: perdita.label,
-      kpi: salvata?.kpi ?? (KPI_UNITS.includes(perdita.unit) ? perdita.unit : ''),
-      start: salvata?.start ?? (perdita.value ?? ''),
-      target: salvata?.target ?? '',
-    }
+  return (Array.isArray(salvate) ? salvate : []).map(row => ({ ...row, id: row.id || row.perdita_id || uid() }))
+}
+
+function ObiettiviStep({ kaizen, setKaizen, locked }) {
+  const righe = righeObiettivi(kaizen)
+
+  const setRighe = fn => updateStep(setKaizen, 'obiettivi', current => {
+    const attuali = (Array.isArray(current.righe) ? current.righe : []).map(row => ({ ...row, id: row.id || row.perdita_id || uid() }))
+    return { ...current, righe: fn(attuali) }
   })
-  const aggiorna = (perditaId, patch) => updateStep(setKaizen, 'obiettivi', current => ({
-    ...current,
-    righe: righe.map(row => (row.perdita_id === perditaId ? { ...row, ...patch } : row)),
-  }))
+
+  const aggiorna = (id, patch) => setRighe(rows => rows.map(row => (row.id === id ? { ...row, ...patch } : row)))
+  const aggiungi = () => setRighe(rows => [...rows, { id: uid(), perdita: '', kpi: '', start: '', target: '' }])
+  const rimuovi = id => {
+    if (!confirm('Rimuovere questa riga?')) return
+    setRighe(rows => rows.filter(row => row.id !== id))
+  }
 
   return (
-    <StepCard title="4 · OBIETTIVI DEL PROGETTO" subtitle="Una riga per ogni perdita selezionata nel Deployment">
+    <StepCard title="4 · OBIETTIVI DEL PROGETTO" subtitle="Una riga per ogni perdita da attaccare">
       {righe.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
-          Seleziona nel Deployment le perdite da attaccare: per ognuna comparirà una riga.
+          Nessun obiettivo.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm min-w-[640px]">
+          <table className="w-full text-sm min-w-[720px]">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-3 py-2 text-left">Perdita</th>
@@ -432,6 +433,7 @@ function ObiettiviStep({ kaizen, setKaizen }) {
                 <th className="px-3 py-2 text-left w-32">Start</th>
                 <th className="px-3 py-2 text-left w-32">Target</th>
                 <th className="px-3 py-2 text-right w-28">Variazione</th>
+                <th className="px-3 py-2 w-10"><span className="sr-only">Rimuovi</span></th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -440,22 +442,31 @@ function ObiettiviStep({ kaizen, setKaizen }) {
                 const target = num(row.target)
                 const variazione = start !== null && target !== null && start !== 0 ? (target - start) / Math.abs(start) * 100 : null
                 return (
-                  <tr key={row.perdita_id}>
-                    <td className="px-3 py-2 font-medium">{row.perdita}</td>
+                  <tr key={row.id}>
                     <td className="px-3 py-2">
-                      <select value={row.kpi} onChange={event => aggiorna(row.perdita_id, { kpi: event.target.value })} aria-label={`KPI ${row.perdita}`} className={input}>
+                      <input value={row.perdita || ''} disabled={locked} onChange={event => aggiorna(row.id, { perdita: event.target.value })} placeholder="Perdita" aria-label="Perdita" className={input} />
+                    </td>
+                    <td className="px-3 py-2">
+                      <select value={row.kpi || ''} disabled={locked} onChange={event => aggiorna(row.id, { kpi: event.target.value })} aria-label="KPI" className={input}>
                         <option value="">Seleziona</option>
                         {KPI_UNITS.map(item => <option key={item} value={item}>{item}</option>)}
                       </select>
                     </td>
                     <td className="px-3 py-2">
-                      <input type="number" step="any" value={row.start} onChange={event => aggiorna(row.perdita_id, { start: event.target.value })} aria-label={`Start ${row.perdita}`} className={input} />
+                      <input type="number" step="any" value={row.start ?? ''} disabled={locked} onChange={event => aggiorna(row.id, { start: event.target.value })} aria-label="Start" className={input} />
                     </td>
                     <td className="px-3 py-2">
-                      <input type="number" step="any" value={row.target} onChange={event => aggiorna(row.perdita_id, { target: event.target.value })} aria-label={`Target ${row.perdita}`} className={input} />
+                      <input type="number" step="any" value={row.target ?? ''} disabled={locked} onChange={event => aggiorna(row.id, { target: event.target.value })} aria-label="Target" className={input} />
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-gray-600">
                       {variazione === null ? '—' : `${variazione > 0 ? '+' : ''}${fmt(variazione)}%`}
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      {!locked && (
+                        <button type="button" onClick={() => rimuovi(row.id)} aria-label="Rimuovi riga" className="p-1 rounded text-red-500 hover:bg-red-50">
+                          <X size={14} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )
@@ -463,6 +474,11 @@ function ObiettiviStep({ kaizen, setKaizen }) {
             </tbody>
           </table>
         </div>
+      )}
+      {!locked && (
+        <button type="button" onClick={aggiungi} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+          <Plus size={16} /> Aggiungi riga
+        </button>
       )}
     </StepCard>
   )
@@ -668,10 +684,15 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, onCarl, locked }) {
 
 const AP_STEP_RCA = 'std_v2_rca'
 
-function perditeSelezionate(kaizen) {
+function vociRca(kaizen) {
+  const dati = stepDati(kaizen, 'rca')
+  if (Array.isArray(dati.voci)) return dati.voci
   const deployment = stepDati(kaizen, 'deployment')
-  const scelte = Array.isArray(deployment.selezionate) ? deployment.selezionate : []
-  return (Array.isArray(deployment.perdite) ? deployment.perdite : []).filter(item => scelte.includes(item.id))
+  const perdite = Array.isArray(deployment.perdite) ? deployment.perdite : []
+  return Object.keys(dati.analisi || {}).map(id => ({
+    id,
+    perdita: perdite.find(item => item.id === id)?.label || dati.analisi[id]?.effetto || 'Perdita',
+  }))
 }
 
 function setRootCauseStato(rami, nodeId, stato) {
@@ -701,10 +722,10 @@ function PerditaTabs({ perdite, active, onSelect }) {
           role="tab"
           aria-selected={item.id === active}
           onClick={() => onSelect(item.id)}
-          title={item.label}
+          title={item.perdita}
           className={`max-w-xs truncate rounded-lg border px-3 py-1.5 text-sm ${item.id === active ? 'border-primary bg-primary text-white' : 'border-gray-300 hover:bg-gray-50'}`}
         >
-          {item.label}
+          {item.perdita || 'Senza nome'}
         </button>
       ))}
     </div>
@@ -712,7 +733,7 @@ function PerditaTabs({ perdite, active, onSelect }) {
 }
 
 function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
-  const perdite = perditeSelezionate(kaizen)
+  const perdite = vociRca(kaizen)
   const dati = stepDati(kaizen, 'rca')
   const [active, setActive] = useState('')
   const [version, setVersion] = useState(0)
@@ -742,8 +763,29 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
   const setAnalisi = patch => updateStep(setKaizen, 'rca', currentDati => {
     const tutte = currentDati.analisi || {}
     const attuale = tutte[current.id] || {}
-    return { ...currentDati, analisi: { ...tutte, [current.id]: { ...attuale, ...patch } } }
+    return { ...currentDati, voci: perdite, analisi: { ...tutte, [current.id]: { ...attuale, ...patch } } }
   })
+
+  const aggiungiPerdita = () => {
+    const nuova = { id: uid(), perdita: '' }
+    updateStep(setKaizen, 'rca', currentDati => ({ ...currentDati, voci: [...perdite, nuova] }))
+    setActive(nuova.id)
+  }
+
+  const rinominaPerdita = valore => updateStep(setKaizen, 'rca', currentDati => ({
+    ...currentDati,
+    voci: perdite.map(item => (item.id === current.id ? { ...item, perdita: valore } : item)),
+  }))
+
+  const rimuoviPerdita = () => {
+    if (!confirm(`Rimuovere l’analisi "${current.perdita || 'Senza nome'}"?`)) return
+    updateStep(setKaizen, 'rca', currentDati => {
+      const tutte = { ...(currentDati.analisi || {}) }
+      delete tutte[current.id]
+      return { ...currentDati, voci: perdite.filter(item => item.id !== current.id), analisi: tutte }
+    })
+    setActive('')
+  }
   const setCarl = (apId, stato) => updateStep(setKaizen, 'rca', currentDati => ({ ...currentDati, carl: { ...(currentDati.carl || {}), [apId]: stato } }))
 
   const apri = async rootCause => {
@@ -771,26 +813,49 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
   if (perdite.length === 0) {
     return (
       <StepCard title="6 · ANALISI DELLE CAUSE (RCA)">
-        <Empty>Seleziona nel Deployment le perdite da attaccare: per ognuna comparirà l’analisi delle cause.</Empty>
+        <Empty>Nessuna analisi.</Empty>
+        {!locked && (
+          <button type="button" onClick={aggiungiPerdita} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+            <Plus size={16} /> Aggiungi perdita
+          </button>
+        )}
       </StepCard>
     )
   }
 
   const pianiPerdita = plans.filter(plan => plan.route_source?.anomaly_id === current.id)
   const definizione = analisi.definizione || {}
-  const effetto = analisi.effetto ?? current.label
+  const effetto = analisi.effetto ?? current.perdita
   const rami = analisi.rami || {}
 
   return (
     <div className="space-y-6">
-      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)" subtitle="Un’analisi per ogni perdita selezionata nel Deployment">
-        <PerditaTabs perdite={perdite} active={current.id} onSelect={setActive} />
+      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)" subtitle="Un’analisi per ogni perdita da attaccare">
+        <div className="flex flex-wrap items-center gap-2">
+          <PerditaTabs perdite={perdite} active={current.id} onSelect={setActive} />
+          {!locked && (
+            <button type="button" onClick={aggiungiPerdita} className="flex items-center gap-1 rounded-lg border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-gray-50">
+              <Plus size={14} /> Aggiungi perdita
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex-1 min-w-[240px]">
+            <label className={label} htmlFor="std-v2-rca-perdita">Perdita</label>
+            <input id="std-v2-rca-perdita" value={current.perdita || ''} disabled={locked} onChange={event => rinominaPerdita(event.target.value)} placeholder="Descrivi la perdita da analizzare" className={input} />
+          </div>
+          {!locked && (
+            <button type="button" onClick={rimuoviPerdita} className="rounded-lg border border-red-300 px-3 py-2 text-sm text-red-600 hover:bg-red-50">
+              Rimuovi
+            </button>
+          )}
+        </div>
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
       </StepCard>
 
       <ProblemDefinition
         key={`def-${current.id}`}
-        title={`5W + 1H · ${current.label}`}
+        title={`5W + 1H · ${current.perdita || 'Perdita'}`}
         value={definizione}
         onChange={value => setAnalisi({ definizione: value })}
       />
@@ -910,8 +975,8 @@ export function calcolaRisultato({ start, target, attuale, valore }) {
 
 function RisultatiStep({ kaizen, setKaizen, locked }) {
   const deployment = stepDati(kaizen, 'deployment')
-  const perdite = perditeSelezionate(kaizen)
-  const obiettivi = stepDati(kaizen, 'obiettivi').righe || []
+  const obiettivi = righeObiettivi(kaizen)
+  const etichetteStain = new Set((Array.isArray(deployment.perdite) ? deployment.perdite : []).filter(item => item.fonte === 'stain').map(item => item.label))
   const dati = stepDati(kaizen, 'risultati')
   const righe = dati.righe || {}
   const set = patch => updateStep(setKaizen, 'risultati', patch)
@@ -920,13 +985,13 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
   const [busy, setBusy] = useState(false)
   const [messaggio, setMessaggio] = useState('')
 
-  const rows = perdite.map(perdita => {
-    const obiettivo = obiettivi.find(row => row.perdita_id === perdita.id) || {}
-    const riga = righe[perdita.id] || {}
-    const start = obiettivo.start ?? perdita.value ?? ''
+  const rows = obiettivi.map(obiettivo => {
+    const riga = righe[obiettivo.id] || {}
+    const start = obiettivo.start ?? ''
     return {
-      ...perdita,
-      kpi: obiettivo.kpi || perdita.unit || '',
+      id: obiettivo.id,
+      label: obiettivo.perdita || 'Senza nome',
+      kpi: obiettivo.kpi || '',
       start,
       target: obiettivo.target ?? '',
       attuale: riga.attuale ?? '',
@@ -939,7 +1004,7 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
   const haBeneficio = rows.some(row => row.beneficio !== null)
   const costi = num(dati.costi)
   const netto = haBeneficio ? totale - (costi || 0) : null
-  const stainRows = rows.filter(row => row.fonte === 'stain')
+  const stainRows = rows.filter(row => etichetteStain.has(row.label))
 
   const leggiStain = async () => {
     const baseGiorni = stain ? giorni(stain.dal, stain.al) : null
@@ -976,7 +1041,7 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
   if (rows.length === 0) {
     return (
       <StepCard title="7 · RISULTATI E BENEFICI">
-        <Empty>Seleziona nel Deployment le perdite da attaccare e compila gli Obiettivi.</Empty>
+        <Empty>Aggiungi le righe negli Obiettivi.</Empty>
       </StepCard>
     )
   }
