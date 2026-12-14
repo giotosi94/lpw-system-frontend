@@ -1351,11 +1351,6 @@ function documentLabel(doc) {
   return `${doc.tipo} ${String(doc.numero || '').replace(/^(OPL|SOP)-/i, '')} - ${doc.titolo || ''}`
 }
 
-const IMPLEMENTAZIONI = [
-  { id: 'nuovo', label: 'Nuovo standard' },
-  { id: 'modifica', label: 'Modifica standard' },
-]
-
 function DocumentSearch({ documents, excludedIds, onPick, id }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -1363,7 +1358,7 @@ function DocumentSearch({ documents, excludedIds, onPick, id }) {
   const matches = documents.filter(doc => !excludedIds.includes(doc._id) && (!term || documentLabel(doc).toLowerCase().includes(term)))
   const visible = matches.slice(0, 8)
   return (
-    <div className="relative">
+    <div>
       <input
         id={id}
         type="search"
@@ -1376,13 +1371,13 @@ function DocumentSearch({ documents, excludedIds, onPick, id }) {
         className={input}
       />
       {open && (
-        <ul onMouseDown={event => event.preventDefault()} className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-white shadow-lg">
+        <ul onMouseDown={event => event.preventDefault()} className="absolute right-0 z-30 mt-1 max-h-80 w-[34rem] max-w-[90vw] overflow-y-auto rounded-lg border bg-white shadow-xl">
           {visible.map(doc => (
             <li key={doc._id}>
               <button
                 type="button"
                 onClick={() => { onPick(doc); setQuery(''); setOpen(false) }}
-                className="block w-full truncate px-3 py-2 text-left text-sm hover:bg-gray-50"
+                className="block w-full whitespace-normal break-words px-3 py-2 text-left text-sm hover:bg-gray-100"
               >
                 {documentLabel(doc)}
               </button>
@@ -1450,7 +1445,7 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
         {standards.length > 0 && (
           <div className="hidden lg:grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_2rem] gap-4 px-3 text-xs font-bold uppercase text-gray-600">
-            <span>Soluzione / Implementazione</span>
+            <span>Soluzione / Miglioramento</span>
             <span>Descrizione</span>
             <span>Allega procedura</span>
             <span />
@@ -1459,28 +1454,14 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
         {standards.map(row => (
           <article key={row.id} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_2rem] gap-4 rounded-lg border p-3 items-start">
             <div className="space-y-2 min-w-0">
-              <label className="block text-xs font-bold uppercase text-gray-600 lg:hidden" htmlFor={`std-imp-${row.id}`}>Soluzione / Implementazione</label>
+              <label className="block text-xs font-bold uppercase text-gray-600 lg:hidden" htmlFor={`std-imp-${row.id}`}>Soluzione / Miglioramento</label>
               <input id={`std-imp-${row.id}`} aria-label="Soluzione" value={row.improvement || ''} disabled={locked} onChange={event => patch(row.id, { improvement: event.target.value })} className={input} />
-              <div role="group" aria-label="Implementazione" className="flex gap-2">
-                {IMPLEMENTAZIONI.map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    disabled={locked}
-                    aria-pressed={row.implementazione === item.id}
-                    onClick={() => patch(row.id, { implementazione: row.implementazione === item.id ? '' : item.id })}
-                    className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium disabled:opacity-60 ${row.implementazione === item.id ? 'border-primary bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
             </div>
             <div className="min-w-0">
               <label className="block text-xs font-bold uppercase text-gray-600 mb-1 lg:hidden" htmlFor={`std-chg-${row.id}`}>Descrizione</label>
               <textarea id={`std-chg-${row.id}`} aria-label="Descrizione" rows={3} value={row.change || ''} disabled={locked} onChange={event => patch(row.id, { change: event.target.value })} className={input} />
             </div>
-            <div className="space-y-2 min-w-0">
+            <div className="relative space-y-2 min-w-0">
               <span className="block text-xs font-bold uppercase text-gray-600 lg:hidden">Allega procedura</span>
               {(row.documents || []).map(entry => (
                 <div key={entry.id} className="flex items-center gap-1 min-w-0">
@@ -1520,7 +1501,7 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
           </article>
         ))}
         {!locked && (
-          <button type="button" onClick={() => setStandards(rows => [...rows, { id: uid(), improvement: '', change: '', implementazione: '', documents: [] }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+          <button type="button" onClick={() => setStandards(rows => [...rows, { id: uid(), improvement: '', change: '', documents: [] }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
             <Plus size={16} /> Aggiungi standard
           </button>
         )}
