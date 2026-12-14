@@ -1351,6 +1351,50 @@ function documentLabel(doc) {
   return `${doc.tipo} ${String(doc.numero || '').replace(/^(OPL|SOP)-/i, '')} - ${doc.titolo || ''}`
 }
 
+const IMPLEMENTAZIONI = [
+  { id: 'nuovo', label: 'Nuovo standard' },
+  { id: 'modifica', label: 'Modifica standard' },
+]
+
+function DocumentSearch({ documents, excludedIds, onPick, id }) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const term = query.trim().toLowerCase()
+  const matches = documents.filter(doc => !excludedIds.includes(doc._id) && (!term || documentLabel(doc).toLowerCase().includes(term)))
+  const visible = matches.slice(0, 8)
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        type="search"
+        autoComplete="off"
+        value={query}
+        onChange={event => { setQuery(event.target.value); setOpen(true) }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className={input}
+      />
+      {open && (
+        <ul onMouseDown={event => event.preventDefault()} className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-white shadow-lg">
+          {visible.map(doc => (
+            <li key={doc._id}>
+              <button
+                type="button"
+                onClick={() => { onPick(doc); setQuery(''); setOpen(false) }}
+                className="block w-full truncate px-3 py-2 text-left text-sm hover:bg-gray-50"
+              >
+                {documentLabel(doc)}
+              </button>
+            </li>
+          ))}
+          {visible.length === 0 && <li className="px-3 py-2 text-xs text-gray-400">Nessun risultato</li>}
+          {matches.length > visible.length && <li className="px-3 py-2 text-xs text-gray-400">Mostrati {visible.length} di {matches.length}: affina la ricerca</li>}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
   const dati = stepDati(kaizen, 'standardizzazione')
   const blocco = dati.standardizzazione_v2 || {}
@@ -1417,43 +1461,60 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
               <input id={`std-imp-${row.id}`} value={row.improvement || ''} disabled={locked} onChange={event => patch(row.id, { improvement: event.target.value })} className={input} />
             </div>
             <div>
-              <label className={label} htmlFor={`std-chg-${row.id}`}>Standard introdotto o modifica richiesta</label>
-              <textarea id={`std-chg-${row.id}`} rows={2} value={row.change || ''} disabled={locked} onChange={event => patch(row.id, { change: event.target.value })} className={input} />
-            </div>
-            {(row.documents || []).map(entry => (
-              <div key={entry.id} className="flex items-center gap-2 min-w-0">
-                <button type="button" onClick={() => setPreview(documents.find(doc => doc._id === entry.id) || null)} className="min-w-0 flex-1 truncate rounded border bg-gray-50 px-2 py-2 text-left text-sm text-primary hover:underline">
-                  {entry.label || 'Documento collegato'}
-                </button>
-                {!locked && (
-                  <button type="button" aria-label="Scollega documento" onClick={() => patch(row.id, { documents: row.documents.filter(item => item.id !== entry.id) })} className="rounded p-2 text-gray-500 hover:bg-gray-100">
-                    <X size={14} />
+              <span className={label}>Implementazione</span>
+              <div role="group" aria-label="Implementazione" className="flex gap-2">
+                {IMPLEMENTAZIONI.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={locked}
+                    aria-pressed={row.implementazione === item.id}
+                    onClick={() => patch(row.id, { implementazione: row.implementazione === item.id ? '' : item.id })}
+                    className={`rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60 ${row.implementazione === item.id ? 'border-primary bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                  >
+                    {item.label}
                   </button>
-                )}
+                ))}
               </div>
-            ))}
-            {!locked && (
-              <div className="flex flex-wrap gap-2">
-                <select
-                  value=""
-                  aria-label="Collega OPL o SOP"
-                  onChange={event => addDocument(row.id, documents.find(doc => doc._id === event.target.value))}
-                  className={`${input} flex-1`}
-                >
-                  <option value="">Collega una OPL o SOP esistente</option>
-                  {documents.filter(doc => !(row.documents || []).some(entry => entry.id === doc._id)).map(doc => (
-                    <option key={doc._id} value={doc._id}>{documentLabel(doc)}</option>
-                  ))}
-                </select>
-                <button type="button" onClick={() => setCreating({ rowId: row.id, titolo: row.change || row.improvement || '', mode: 'choice' })} className="rounded-lg border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-gray-50">
-                  + Nuova OPL / SOP
-                </button>
-              </div>
-            )}
+            </div>
+            <div className="space-y-2">
+              <span className={label}>Procedura</span>
+              {(row.documents || []).map(entry => (
+                <div key={entry.id} className="flex items-center gap-2 min-w-0">
+                  <button type="button" onClick={() => setPreview(documents.find(doc => doc._id === entry.id) || null)} className="min-w-0 flex-1 truncate rounded border bg-gray-50 px-2 py-2 text-left text-sm text-primary hover:underline">
+                    {entry.label || 'Documento collegato'}
+                  </button>
+                  {!locked && (
+                    <button type="button" aria-label="Scollega documento" onClick={() => patch(row.id, { documents: row.documents.filter(item => item.id !== entry.id) })} className="rounded p-2 text-gray-500 hover:bg-gray-100">
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!locked && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-1" htmlFor={`std-doc-${row.id}`}>Allega esistente</label>
+                    <DocumentSearch
+                      id={`std-doc-${row.id}`}
+                      documents={documents}
+                      excludedIds={(row.documents || []).map(entry => entry.id)}
+                      onPick={doc => addDocument(row.id, doc)}
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-xs text-gray-500 mb-1">Allega nuovo</span>
+                    <button type="button" onClick={() => setCreating({ rowId: row.id, titolo: row.improvement || row.change || '', mode: 'choice' })} className="w-full rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-gray-50">
+                      Nuova OPL / SOP
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </article>
         ))}
         {!locked && (
-          <button type="button" onClick={() => setStandards(rows => [...rows, { id: uid(), improvement: '', change: '', documents: [] }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
+          <button type="button" onClick={() => setStandards(rows => [...rows, { id: uid(), improvement: '', change: '', implementazione: '', documents: [] }])} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
             <Plus size={16} /> Aggiungi standard
           </button>
         )}
@@ -1462,6 +1523,7 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
       <TrainingPlan
         stepData={{ dati }}
         allStepsData={kaizen.steps_data || {}}
+        standard
         onChange={async ({ dati: nextDati }) => {
           updateStep(setKaizen, 'standardizzazione', current => ({ ...current, documenti_extra: nextDati.documenti_extra || [] }))
           const ok = await persist()
