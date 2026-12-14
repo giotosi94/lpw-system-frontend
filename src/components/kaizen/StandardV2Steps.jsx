@@ -5,6 +5,7 @@ import ParetoChart from '../pillar/ParetoChart'
 import WasteReworkPareto from './WasteReworkPareto'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ImageUpload from '../ImageUpload'
+import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_STANDARD } from './GembaChecklist'
 import UserPicker from '../UserPicker'
 import ProblemDefinition from './ProblemDefinition'
 import IshikawaDiagram from './IshikawaDiagram'
@@ -47,15 +48,6 @@ const STAIN_TIPI = [
   { id: 'rework', label: 'Rework' },
   { id: 'scarto', label: 'Scarto' },
   { id: 'non_classificato', label: 'Altre causali' },
-]
-
-const GEMBA_CHECKS = [
-  { key: 'base_sicurezza', label: 'Sicurezza: ripari, interblocchi, E-stop e accessi sono in ordine? Ci sono deroghe attive?' },
-  { key: 'base_pulizia', label: 'Pulizia e contaminazione: area e macchina rispettano lo standard? Sono note le fonti di sporco e i punti difficili da pulire?' },
-  { key: 'base_integrita', label: 'Serraggio e integrità meccanica: viti, staffe, sensori e connessioni sono in posizione e serrati? Ci sono usure o riparazioni provvisorie?' },
-  { key: 'base_lubrificazione', label: 'Lubrificazione: punti, tipo, quantità e frequenza sono corretti? I punti sono accessibili e identificati?' },
-  { key: 'base_regolazioni', label: 'Allineamento, regolazioni e set-point: ricette, parametri, posizioni, camme, sensori e visione rispettano il centerline documentato? Le modifiche sono tracciate?' },
-  { key: 'base_condizioni_operative', label: 'Condizioni operative e di input: DOP e OPL sono aggiornati, chiari e applicati? Il personale è formato e certificato? Materiali e semilavorati sono a specifica? La manutenzione preventiva è in regola?' },
 ]
 
 const AP_STEP_GEMBA = 'std_v2_gemba'
@@ -742,6 +734,7 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
   const dati = stepDati(kaizen, 'gemba')
   const piano = dati.piano || {}
   const checklist = dati.checklist || {}
+  const checklistItems = useGembaChecklist('checklist_gemba_standard', CHECKLIST_GEMBA_STANDARD)
   const carl = dati.carl || {}
   const set = patch => updateStep(setKaizen, 'gemba', patch)
   const setPiano = patch => set(current => ({ ...current, piano: { ...(current.piano || {}), ...patch } }))
@@ -753,20 +746,14 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
   return (
     <div className="space-y-6">
       <StepCard title="3 · GEMBA">
-        <div className="border-l-4 border-blue-500 bg-blue-50 rounded-r-lg px-4 py-3">
-          <h4 className="font-bold text-sm text-blue-900">Preparazione</h4>
-        </div>
         <div>
           <label className={label} htmlFor="std-v2-gemba-scopo">Scopo del Gemba</label>
           <textarea id="std-v2-gemba-scopo" value={piano.purpose || ''} onChange={event => setPiano({ purpose: event.target.value })} rows={2} placeholder="Cosa vado a osservare e perché (fenomeno, area, condizione)" className={input} />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <span className={label}>Data e turno</span>
-            <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
-              <input type="date" value={piano.schedule_data || ''} onChange={event => setPiano({ schedule_data: event.target.value })} aria-label="Data del Gemba" className={input} />
-              <input value={piano.schedule_turno || ''} onChange={event => setPiano({ schedule_turno: event.target.value })} placeholder="Turno" aria-label="Turno" className={input} />
-            </div>
+            <label className={label} htmlFor="std-v2-gemba-data">Data</label>
+            <input id="std-v2-gemba-data" type="date" value={piano.schedule_data || ''} onChange={event => setPiano({ schedule_data: event.target.value })} className={input} />
           </div>
           <div>
             <span className={label}>Partecipanti</span>
@@ -779,49 +766,16 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
           </div>
         </div>
 
-        <div className="border-l-4 border-orange-500 bg-orange-50 rounded-r-lg px-4 py-3">
-          <h4 className="font-bold text-sm text-orange-900">Checklist Gemba - Condizioni di base</h4>
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
-          {GEMBA_CHECKS.map(item => (
-            <div key={item.key} className="pb-3 border-b">
-              <p className="text-sm font-medium mb-1">{item.label}</p>
-              <div className="flex gap-2 mb-1" role="group" aria-label={item.label}>
-                {['Si', 'No', 'N/A'].map(valore => (
-                  <button
-                    key={valore}
-                    type="button"
-                    aria-pressed={checklist[item.key]?.valore === valore}
-                    onClick={() => setCheck(item.key, { valore })}
-                    className={`px-3 py-1 rounded text-xs font-medium border ${checklist[item.key]?.valore === valore ? 'bg-primary text-white' : 'bg-white text-gray-600'}`}
-                  >
-                    {valore}
-                  </button>
-                ))}
-              </div>
-              <input
-                placeholder="Osservazioni"
-                aria-label={`Osservazioni: ${item.label}`}
-                value={checklist[item.key]?.osservazioni || ''}
-                onChange={event => setCheck(item.key, { osservazioni: event.target.value })}
-                className="w-full border rounded px-2 py-1 text-xs"
-              />
-            </div>
-          ))}
-        </div>
+        <GembaChecklist items={checklistItems} risposte={checklist} onChange={setCheck} locked={locked} />
 
-        <div className="border-l-4 border-green-500 bg-green-50 rounded-r-lg px-4 py-3">
-          <h4 className="font-bold text-sm text-green-900">Conclusioni</h4>
-        </div>
         <textarea
           value={dati.osservazioni || ''}
           onChange={event => set({ osservazioni: event.target.value })}
           rows={3}
-          aria-label="Osservazioni e conclusioni del Gemba"
-          placeholder="Riepiloga ciò che è stato osservato, le anomalie rilevate e le conclusioni del team"
+          aria-label="Conclusioni del Gemba"
           className={input}
         />
-        <ImageUpload images={dati.immagini || []} onChange={immagini => set({ immagini })} label="Evidenze dal campo" maxImages={20} />
+        <ImageUpload images={dati.immagini || []} onChange={immagini => set({ immagini })} label="" maxImages={20} />
       </StepCard>
 
       <StepCard title="RIPRISTINO DELLE CONDIZIONI DI BASE">
@@ -864,10 +818,7 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, locked }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-600">
-          {loading ? 'Caricamento...' : `${plans.length} Action Plan di ripristino`}
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {!locked && (
           <button type="button" onClick={() => setForm({ plan: null })} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
             <Plus size={16} /> Nuovo Action Plan
