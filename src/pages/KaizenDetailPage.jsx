@@ -24,6 +24,7 @@ import { usePagePermissions } from '../context/pagePermissions'
 import ParetoChart from '../components/pillar/ParetoChart'
 import WasteReworkPareto from '../components/kaizen/WasteReworkPareto'
 import ProgettoView from '../components/kaizen/ProgettoView'
+import StandardV2Steps, { buildStandardV2Tabs } from '../components/kaizen/StandardV2Steps'
 
 
 function macchineDiLinea(linea) {
@@ -250,7 +251,7 @@ const [reparti, setReparti] = useState([])
 
   const livelloAttuale = getLivelloFromKaizen(kaizen)
   const indiceLivello = LIVELLI.indexOf(livelloAttuale)
-  const tabs = buildTabsForLivello(livelloAttuale, isAdmin)
+  const tabs = livelloAttuale === 'Standard' && kaizen?.standard_v2 ? buildStandardV2Tabs(isAdmin) : buildTabsForLivello(livelloAttuale, isAdmin)
 
   const isLocked = kaizen?.stato === 'Chiuso' || kaizen?.stato === 'Cancelled'
 
@@ -1030,7 +1031,7 @@ locked={isLocked}
         </div>
       )}
 
-      {activeTab === 'figli' && (
+      <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} /> {activeTab === 'figli' && (
         <FigliTab
           kaizenId={id}
           kaizenNumero={kaizen.numero}
@@ -1052,7 +1053,7 @@ locked={isLocked}
 
       {activeTab === 'valutazione' && isAdmin && (
         <div className="space-y-6">
-          <StandardElementsTab kaizen={kaizen} />
+          {!kaizen.standard_v2 && <StandardElementsTab kaizen={kaizen} />}
           <CountermeasureLadderTab kaizen={kaizen} />
         </div>
       )}
