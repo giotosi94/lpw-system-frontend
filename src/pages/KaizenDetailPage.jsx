@@ -1054,7 +1054,7 @@ locked={isLocked}
       {activeTab === 'valutazione' && isAdmin && (
         <div className="space-y-6">
           {!kaizen.standard_v2 && <StandardElementsTab kaizen={kaizen} />}
-          <CountermeasureLadderTab kaizen={kaizen} />
+          {kaizen.standard_v2 ? <TeamAuditTab kaizen={kaizen} setKaizen={setKaizen} /> : <CountermeasureLadderTab kaizen={kaizen} />}
         </div>
       )}
 
