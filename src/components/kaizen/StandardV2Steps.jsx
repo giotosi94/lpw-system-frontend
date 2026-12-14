@@ -105,7 +105,6 @@ function StepCard({ title, subtitle, children }) {
     <section className="bg-white rounded-xl shadow p-4 sm:p-6 space-y-4 min-w-0">
       <div>
         <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold">{title}</h3>
-        {subtitle && <p className="text-xs text-gray-500 text-center mt-2">{subtitle}</p>}
       </div>
       {children}
     </section>
@@ -127,6 +126,7 @@ export default function StandardV2Steps({ activeTab, kaizen, setKaizen, kaizenId
 function DeploymentStep({ kaizen, setKaizen, locked }) {
   const dati = stepDati(kaizen, 'deployment')
   const fonte = dati.fonte || 'manuale'
+  const periodo = dati.periodo || { dal: dati.stain?.dal || '', al: dati.stain?.al || '' }
   const perdite = Array.isArray(dati.perdite) ? dati.perdite : []
   const selezionate = Array.isArray(dati.selezionate) ? dati.selezionate : []
   const vociWaste = Array.isArray(dati.voci_waste) ? dati.voci_waste : []
@@ -160,7 +160,18 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   }))
 
   return (
-    <StepCard title="2 · DEPLOYMENT DELLE PERDITE" subtitle="Scegli la fonte e genera il Pareto delle perdite">
+    <StepCard title="2 · DEPLOYMENT DELLE PERDITE">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label className={label} htmlFor="std-v2-periodo-dal">Periodo da</label>
+          <input id="std-v2-periodo-dal" type="date" value={periodo.dal || ''} disabled={locked} onChange={event => set(current => ({ ...current, periodo: { ...(current.periodo || {}), dal: event.target.value } }))} className={input} />
+        </div>
+        <div>
+          <label className={label} htmlFor="std-v2-periodo-al">Periodo a</label>
+          <input id="std-v2-periodo-al" type="date" value={periodo.al || ''} disabled={locked} onChange={event => set(current => ({ ...current, periodo: { ...(current.periodo || {}), al: event.target.value } }))} className={input} />
+        </div>
+      </div>
+      {periodo.dal && periodo.al && periodo.dal > periodo.al && <p role="alert" className="text-sm text-red-700">Il periodo finale precede quello iniziale</p>}
       <div className="max-w-sm">
         <label className={label} htmlFor="std-v2-fonte">Fonte dati</label>
         <select
@@ -183,11 +194,12 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
           selected={vociWaste}
           onSelect={voci => set({ voci_waste: voci })}
           locked={locked}
+          periodo={periodo}
         />
       )}
 
       {fonte === 'stain' && (
-        <StainLoader meta={dati.stain} locked={locked} onLoad={(items, meta) => sostituisciStain(items, { stain: meta })} />
+        <StainLoader meta={dati.stain} locked={locked} periodo={periodo} onLoad={(items, meta) => sostituisciStain(items, { stain: meta })} />
       )}
 
       {fonte === 'manuale' && !locked && (
@@ -256,7 +268,7 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   )
 }
 
-function StainLoader({ meta, onLoad, locked }) {
+function StainLoader({ meta, onLoad, locked, periodo }) {
   const [linee, setLinee] = useState([])
   const [form, setForm] = useState(() => ({
     dal: meta?.dal || '',
@@ -276,14 +288,17 @@ function StainLoader({ meta, onLoad, locked }) {
   }, [])
 
   const carica = async () => {
-    if (!form.dal || !form.al || !form.linea) { setErrore('Seleziona periodo e linea STAIN'); return }
-    if (form.dal > form.al) { setErrore('Il periodo finale precede quello iniziale'); return }
+    const dal = periodo?.dal || ''
+    const al = periodo?.al || ''
+    if (!dal || !al) { setErrore('Indica il periodo da-a'); return }
+    if (dal > al) { setErrore('Il periodo finale precede quello iniziale'); return }
+    if (!form.linea) { setErrore('Seleziona la linea STAIN'); return }
     if (!form.tipi.length) { setErrore('Seleziona almeno un tipo di perdita'); return }
     setBusy(true)
     setErrore('')
     try {
       const res = await api.get('/stain/scarti', {
-        params: { dal: form.dal, al: form.al, linea: form.linea, tipi: [...form.tipi].sort().join(',') },
+        params: { dal, al, linea: form.linea, tipi: [...form.tipi].sort().join(',') },
         timeout: 180000,
       })
       const adesso = Date.now()
@@ -295,7 +310,7 @@ function StainLoader({ meta, onLoad, locked }) {
         fonte: 'stain',
       }))
       if (!items.length) { setErrore('Nessuno scarto trovato in STAIN per periodo e linea scelti'); return }
-      onLoad(items, { ...form, totale_kg: res.data?.totale_kg ?? null, caricato_il: new Date().toISOString() })
+      onLoad(items, { ...form, dal, al, totale_kg: res.data?.totale_kg ?? null, caricato_il: new Date().toISOString() })
     } catch (err) {
       setErrore(err.response?.data?.detail || (err.code === 'ECONNABORTED' ? 'Tempo scaduto: riduci il periodo e riprova' : 'Caricamento STAIN non riuscito'))
     } finally {
@@ -306,14 +321,6 @@ function StainLoader({ meta, onLoad, locked }) {
   return (
     <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className={label} htmlFor="std-v2-stain-dal">Periodo da</label>
-          <input id="std-v2-stain-dal" type="date" value={form.dal} disabled={locked || busy} onChange={event => setForm({ ...form, dal: event.target.value })} className={input} />
-        </div>
-        <div>
-          <label className={label} htmlFor="std-v2-stain-al">Periodo a</label>
-          <input id="std-v2-stain-al" type="date" value={form.al} disabled={locked || busy} onChange={event => setForm({ ...form, al: event.target.value })} className={input} />
-        </div>
         <div>
           <label className={label} htmlFor="std-v2-stain-linea">Linea STAIN</label>
           <select id="std-v2-stain-linea" value={form.linea} disabled={locked || busy} onChange={event => setForm({ ...form, linea: event.target.value })} className={input}>
@@ -418,7 +425,7 @@ function ObiettiviStep({ kaizen, setKaizen, locked }) {
   }
 
   return (
-    <StepCard title="4 · OBIETTIVI DEL PROGETTO" subtitle="Una riga per ogni perdita da attaccare">
+    <StepCard title="4 · OBIETTIVI DEL PROGETTO">
       {righe.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
           Nessun obiettivo.
@@ -499,10 +506,9 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="3 · GEMBA" subtitle="Osserva sul campo le condizioni di base della macchina">
+      <StepCard title="3 · GEMBA">
         <div className="border-l-4 border-blue-500 bg-blue-50 rounded-r-lg px-4 py-3">
           <h4 className="font-bold text-sm text-blue-900">Preparazione</h4>
-          <p className="text-xs text-blue-700 mt-1">Definisci lo scopo, la data, il turno e i partecipanti al Gemba.</p>
         </div>
         <div>
           <label className={label} htmlFor="std-v2-gemba-scopo">Scopo del Gemba</label>
@@ -511,9 +517,9 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <span className={label}>Data e turno</span>
-            <div className="flex gap-2">
-              <input type="date" value={piano.schedule_data || ''} onChange={event => setPiano({ schedule_data: event.target.value })} aria-label="Data del Gemba" className={`${input} flex-1`} />
-              <input value={piano.schedule_turno || ''} onChange={event => setPiano({ schedule_turno: event.target.value })} placeholder="Turno" aria-label="Turno" className={`${input} w-28`} />
+            <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
+              <input type="date" value={piano.schedule_data || ''} onChange={event => setPiano({ schedule_data: event.target.value })} aria-label="Data del Gemba" className={input} />
+              <input value={piano.schedule_turno || ''} onChange={event => setPiano({ schedule_turno: event.target.value })} placeholder="Turno" aria-label="Turno" className={input} />
             </div>
           </div>
           <div>
@@ -529,7 +535,6 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
 
         <div className="border-l-4 border-orange-500 bg-orange-50 rounded-r-lg px-4 py-3">
           <h4 className="font-bold text-sm text-orange-900">Checklist Gemba - Condizioni di base</h4>
-          <p className="text-xs text-orange-700 mt-1">Verifica il processo sul campo e documenta le evidenze osservate.</p>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
           {GEMBA_CHECKS.map(item => (
@@ -561,7 +566,6 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
 
         <div className="border-l-4 border-green-500 bg-green-50 rounded-r-lg px-4 py-3">
           <h4 className="font-bold text-sm text-green-900">Conclusioni</h4>
-          <p className="text-xs text-green-700 mt-1">Riepiloga le osservazioni, le anomalie e le evidenze raccolte.</p>
         </div>
         <textarea
           value={dati.osservazioni || ''}
@@ -574,7 +578,7 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
         <ImageUpload images={dati.immagini || []} onChange={immagini => set({ immagini })} label="Evidenze dal campo" maxImages={20} />
       </StepCard>
 
-      <StepCard title="RIPRISTINO DELLE CONDIZIONI DI BASE" subtitle="Un Action Plan per ogni anomalia da ripristinare, con lo stato di inserimento in CARL">
+      <StepCard title="RIPRISTINO DELLE CONDIZIONI DI BASE">
         <RipristinoActionPlans kaizen={kaizen} kaizenId={kaizenId} carl={carl} onCarl={setCarl} locked={locked} />
       </StepCard>
     </div>
@@ -830,7 +834,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)" subtitle="Un’analisi per ogni perdita da attaccare">
+      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)">
         <div className="flex flex-wrap items-center gap-2">
           <PerditaTabs perdite={perdite} active={current.id} onSelect={setActive} />
           {!locked && (
@@ -881,7 +885,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         />
       </StepCard>
 
-      <StepCard title="CONTROMISURE" subtitle="Action Plan della perdita, con lo stato di inserimento in CARL">
+      <StepCard title="CONTROMISURE">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-gray-600">{loading ? 'Caricamento...' : `${pianiPerdita.length} Action Plan per questa perdita`}</p>
           {!locked && (
@@ -1047,7 +1051,7 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
   }
 
   return (
-    <StepCard title="7 · RISULTATI E BENEFICI" subtitle="Confronto tra start, target e valore attuale per ogni perdita">
+    <StepCard title="7 · RISULTATI E BENEFICI">
       {stainRows.length > 0 && (
         <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
           <p className="text-sm font-medium">Dati automatici da STAIN</p>
@@ -1196,9 +1200,8 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="8 · STANDARDIZZAZIONE" subtitle="Collega o crea le OPL e le SOP del nuovo metodo">
+      <StepCard title="8 · STANDARDIZZAZIONE">
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
-        {standards.length === 0 && <Empty>Nessuno standard: aggiungi la soluzione da standardizzare.</Empty>}
         {standards.map(row => (
           <article key={row.id} className="rounded-lg border p-3 space-y-3">
             <div className="flex justify-end">
@@ -1306,7 +1309,7 @@ function EspansioneStep({ kaizen, setKaizen, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="9 · ESPANSIONE ORIZZONTALE" subtitle="Scegli su quali linee replicare la soluzione e chi se ne occupa">
+      <StepCard title="9 · ESPANSIONE ORIZZONTALE">
         {righe.length === 0 ? <Empty>Nessuna linea destinataria.</Empty> : (
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm min-w-[860px]">
@@ -1444,7 +1447,7 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
   const duplicato = draft && items.some(item => item.standard_id === draft.standard_id && item.pillar_id === draft.pillar_id)
 
   return (
-    <StepCard title="MP INFO · FACOLTATIVE" subtitle="Trasmetti al pilastro EEM un apprendimento da considerare sulle future macchine">
+    <StepCard title="MP INFO · FACOLTATIVE">
       <div className="flex flex-wrap items-center gap-2">
         {!locked && (
           <button
@@ -1460,7 +1463,6 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
             Proponi MP Info
           </button>
         )}
-        {!standards.length && <span className="text-xs text-gray-500">Inserisci prima una soluzione nello step 8.</span>}
         {standards.length > 0 && !recipients.length && <span className="text-xs text-amber-800">Abilita MP Info sul pilastro destinatario nei Settings.</span>}
       </div>
       {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
