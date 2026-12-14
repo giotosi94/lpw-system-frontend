@@ -209,7 +209,7 @@ function MultiSelect({ options, value, onChange, placeholder }) {
   )
 }
 
-export default function WasteReworkPareto({ items = [], config, onApply, onConfigChange, selected = [], onSelect, locked = false }) {
+export default function WasteReworkPareto({ items = [], config, onApply, onConfigChange, selected = [], onSelect, locked = false, periodo = null }) {
   const { isAdmin } = useAuth()
   const [filtri, setFiltri] = useState(() => normalizzaFiltri(config?.filtri))
   const [info, setInfo] = useState(null)
@@ -221,6 +221,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
   const [versione, setVersione] = useState(0)
   const richiesta = useRef(0)
   const inputFile = useRef(null)
+  const filtriEffettivi = periodo ? { ...filtri, mese_da: (periodo.dal || '').slice(0, 7), mese_a: (periodo.al || '').slice(0, 7) } : filtri
   const primoRender = useRef(true)
 
   const caricaMeta = async () => {
@@ -245,7 +246,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
     const timer = setTimeout(async () => {
       setCaricamento(true)
       try {
-        const res = await api.get('/waste-rework/pareto', { params: costruisciParametri(filtri) })
+        const res = await api.get('/waste-rework/pareto', { params: costruisciParametri(filtriEffettivi) })
         if (numero === richiesta.current) {
           setDati(res.data)
           setErrore('')
@@ -259,7 +260,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
       }
     }, 400)
     return () => clearTimeout(timer)
-  }, [filtri, info?.sincronizzato, versione])
+  }, [filtri, info?.sincronizzato, versione, periodo?.dal, periodo?.al])
 
   useEffect(() => {
     if (primoRender.current) {
@@ -404,6 +405,9 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <Campo label="Linea (centro di lavoro)" hint="Una o più linee.">
+              <MultiSelect options={opzioni.linee} value={filtri.linea} onChange={(v) => aggiorna('linea', v)} placeholder="Tutte le linee" />
+            </Campo>
             <Campo label="Raggruppa per">
               <select
                 value={filtri.raggruppa_per}
@@ -423,9 +427,6 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 <option value="REW">Solo rework (REW)</option>
                 <option value="SCA">Solo scarto (SCA)</option>
               </select>
-            </Campo>
-            <Campo label="Linea (centro di lavoro)" hint="Una o più linee.">
-              <MultiSelect options={opzioni.linee} value={filtri.linea} onChange={(v) => aggiorna('linea', v)} placeholder="Tutte le linee" />
             </Campo>
             <Campo label="Tipologia (Desc comp)" hint="Una o più tipologie.">
               <MultiSelect options={opzioniDescComp} value={filtri.desc_comp} onChange={(v) => aggiorna('desc_comp', v)} placeholder="Tutte le tipologie" />
@@ -451,6 +452,8 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
             <Campo label="Famiglia prodotto (chiave)" hint="Una o più famiglie.">
               <MultiSelect options={opzioni.chiavi} value={filtri.chiave} onChange={(v) => aggiorna('chiave', v)} placeholder="Tutte le famiglie" />
             </Campo>
+            {!periodo && (
+              <>
             <Campo label="Periodo dal">
               <select
                 value={filtri.mese_da}
@@ -471,6 +474,8 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 {opzioni.mesi.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
             </Campo>
+              </>
+            )}
             <Campo label="Reparto">
               <div className="flex flex-wrap gap-2">
                 {opzioni.reparti.map(reparto => (
