@@ -128,6 +128,7 @@ export default function KaizenDetailPage() {
   const { canViewKaizenType } = usePagePermissions()
   const [kaizen, setKaizen] = useState(null)
   const [activeTab, setActiveTab] = useState('quickkaizen')
+  const [editAmbito, setEditAmbito] = useState(false)
   const [saving, setSaving] = useState(false)
   const [showDropdown, setShowDropdown] = useState(false)
   const [showTransformModal, setShowTransformModal] = useState(false)
@@ -330,6 +331,34 @@ const [reparti, setReparti] = useState([])
     } finally {
       setSaving(false)
     }
+  }
+
+  const AMBITO_FIELDS = ['reparto', 'linea', 'macchina', 'tipo_perdita', 'perdita', 'pillar_id', 'pillar_sigla', 'pillar_label', 'pillar_ids', 'pillar_sigle', 'pillar_nomi', 'team_leader_id', 'team_leader_nome', 'team_members_ids', 'team_members_nomi']
+
+  const ambitoSalvato = useMemo(() => {
+    try { return savedSnapshot ? JSON.parse(savedSnapshot) : null } catch { return null }
+  }, [savedSnapshot])
+
+  const ambitoCompilato = Boolean(ambitoSalvato?.reparto || ambitoSalvato?.tipo_perdita || ambitoSalvato?.pillar_id)
+  const ambitoBloccato = isLocked || (ambitoCompilato && !editAmbito)
+
+  const salvaAmbito = async () => {
+    const ok = await saveKaizen(false)
+    if (ok) setEditAmbito(false)
+  }
+
+  const annullaAmbito = () => {
+    if (ambitoSalvato) {
+      setKaizen(prev => {
+        const next = { ...prev }
+        AMBITO_FIELDS.forEach(field => {
+          if (field in ambitoSalvato) next[field] = ambitoSalvato[field]
+          else delete next[field]
+        })
+        return next
+      })
+    }
+    setEditAmbito(false)
   }
 
   const saveProjectData = async (payload) => {
@@ -666,6 +695,25 @@ const [reparti, setReparti] = useState([])
 
       {activeTab === 'setup' && (
         <div className="space-y-6">
+          {ambitoCompilato && !isLocked && (
+            <div className="flex justify-end gap-2">
+              {editAmbito ? (
+                <>
+                  <button type="button" onClick={annullaAmbito} disabled={saving} className="px-4 py-2 border rounded-lg text-sm bg-white hover:bg-gray-50 disabled:opacity-50">
+                    Annulla
+                  </button>
+                  <button type="button" onClick={salvaAmbito} disabled={saving} className="px-4 py-2 bg-primary text-white rounded-lg text-sm flex items-center gap-2 hover:bg-primary-light disabled:opacity-50">
+                    <Save size={16} /> {saving ? 'Salvataggio...' : 'Salva'}
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => setEditAmbito(true)} className="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary-light">
+                  Modifica
+                </button>
+              )}
+            </div>
+          )}
+          <fieldset disabled={ambitoBloccato} className="space-y-6 min-w-0">
 
           <div className="bg-white rounded-xl shadow p-6">
             <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">AMBITO DEL PROGETTO</h3>
@@ -827,8 +875,11 @@ const [reparti, setReparti] = useState([])
                 />
               </div>
             </div>
-            <p className="text-xs text-gray-500 mt-3">Ricorda di premere Salva in alto per confermare setup e team.</p>
+            {!ambitoCompilato && (
+              <p className="text-xs text-gray-500 mt-3">Ricorda di premere Salva in alto per confermare setup e team.</p>
+            )}
           </div>
+          </fieldset>
 
         </div>
       )}
