@@ -138,11 +138,13 @@ function groupColsByYear(columns) {
 /**
  * KaizenGantMasterPlan — Gant configurabile (settimana/mese/trimestre)
  */
-export default function KaizenGantMasterPlan({ title = '', kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
+export default function KaizenGantMasterPlan({ title = '', lockable = false, canModify = true, kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
   const isControlled = typeof onChange === 'function'
   const savedGant = isControlled ? (value || null) : (kaizen?.gant_master_plan || null)
   const [data, setData] = useState(savedGant || getDefaultGantData())
   const [editingStepId, setEditingStepId] = useState(null)
+  const [editMode, setEditMode] = useState(false)
+  const canEdit = !lockable || (canModify && editMode)
   const [saving, setSaving] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [lastSaved, setLastSaved] = useState(null)
@@ -183,8 +185,9 @@ export default function KaizenGantMasterPlan({ title = '', kaizen, onSaved, valu
   }, [dragState])
 
   async function doSave(silent = false) {
-    if (saveInFlight.current) { saveQueued.current = true; return }
+    if (saveInFlight.current) { saveQueued.current = true; return false }
     saveInFlight.current = true
+    let salvato = false
     const snapshot = dataRef.current
     if (!silent) setSaving(true)
     setSaveError('')
@@ -200,6 +203,7 @@ export default function KaizenGantMasterPlan({ title = '', kaizen, onSaved, valu
         setLastSaved(new Date())
         setHasUnsavedChanges(dataRef.current !== snapshot)
       }
+      salvato = true
     } catch (err) {
       setHasUnsavedChanges(true)
       setSaveError(typeof err.response?.data?.detail === 'string' ? err.response.data.detail : err.message || 'Salvataggio non riuscito')
@@ -208,6 +212,17 @@ export default function KaizenGantMasterPlan({ title = '', kaizen, onSaved, valu
       if (!silent) setSaving(false)
       if (saveQueued.current) { saveQueued.current = false; doSave(false) }
     }
+    return salvato
+  }
+
+  async function finishEdit() {
+    if (hasUnsavedChanges || saveError) {
+      const ok = await doSave(false)
+      if (!ok) return
+    }
+    setEditingStepId(null)
+    setDragState(null)
+    setEditMode(false)
   }
 
   // Auto-save debounced
@@ -317,6 +332,7 @@ function findColumnIndexByDate(date) {
 
 function startDrag(step, rowType, columnIndex, event) {
   event.preventDefault()
+  if (!canEdit) return
 
   const interval = getStepInterval(step, rowType)
   const startIndex = findColumnIndexByDate(interval.start)
@@ -344,6 +360,7 @@ function startDrag(step, rowType, columnIndex, event) {
 function startResize(step, rowType, mode, event) {
   event.preventDefault()
   event.stopPropagation()
+  if (!canEdit) return
 
   const interval = getStepInterval(step, rowType)
   const startIndex = findColumnIndexByDate(interval.start)
@@ -561,6 +578,7 @@ function getDurationLabel(interval) {
   return `${quarters} trimestri`
 }
   function clearRow(stepId) {
+    if (!canEdit) return
     if (!confirm('Pulire pianificato e completato di questa attività?')) return
 
     setData(prev => {
@@ -594,12 +612,14 @@ function getDurationLabel(interval) {
     })
   }
   function updateStepLabel(stepId, newLabel) {
+    if (!canEdit) return
     setData(prev => ({
       ...prev,
       steps: prev.steps.map(s => s.id === stepId ? { ...s, label: newLabel } : s),
     }))
   }
   function addStep() {
+  if (!canEdit) return
   const newId = `s${Date.now()}`
   const newNum = data.steps.length + 1
 
@@ -624,6 +644,7 @@ function getDurationLabel(interval) {
   }))
 }
   function removeStep(stepId) {
+    if (!canEdit) return
     if (!confirm('Eliminare questo step e tutte le sue celle?')) return
     setData(prev => {
       const newCells = { ...prev.cells }
@@ -636,6 +657,7 @@ function getDurationLabel(interval) {
     })
   }
   function moveStep(stepId, direction) {
+    if (!canEdit) return
     setData(prev => {
       const idx = prev.steps.findIndex(s => s.id === stepId)
       if (idx < 0) return prev
@@ -655,6 +677,7 @@ function getDurationLabel(interval) {
     setData(prev => ({ ...prev, [field]: v }))
   }
   function setGranularity(g) {
+    if (!canEdit) return
     const defaultDuration = g === 'day'
       ? 30
       : g === 'week'
@@ -671,7 +694,7 @@ function getDurationLabel(interval) {
   }
 
   function setStartDate(value) {
-    if (!value) return
+    if (!value || !canEdit) return
 
     const selectedDate = new Date(`${value}T12:00:00`)
 
@@ -683,6 +706,7 @@ function getDurationLabel(interval) {
   }
 
   function setDurationCount(value) {
+    if (!canEdit) return
     setDurationDraft(value)
     const parsed = parseInt(value)
 
@@ -742,6 +766,7 @@ function getDurationLabel(interval) {
   const withoutPhase = milestoneItems.filter(item => !item.stepId || !rowIds.has(item.stepId))
   const outside = milestoneItems.filter(item => item.due && columnForDate(item.due, columns, granularity) < 0)
   const updateDeadline = (id, date) => {
+    if (!canEdit) return
     setData(current => ({ ...current, activity_deadlines: { ...(current.activity_deadlines || {}), [id]: date } }))
   }
 
@@ -764,6 +789,26 @@ function getDurationLabel(interval) {
               Salva ora
             </button>
           )}
+          {lockable && canModify && (
+            editMode ? (
+              <button
+                type="button"
+                onClick={finishEdit}
+                disabled={saving}
+                className="px-4 py-1.5 border rounded-lg text-sm font-medium bg-white hover:bg-gray-50 disabled:opacity-50"
+              >
+                Fine modifica
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditMode(true)}
+                className="bg-primary text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-primary-light"
+              >
+                Modifica
+              </button>
+            )
+          )}
         </div>
       </div>
 
@@ -777,10 +822,11 @@ function getDurationLabel(interval) {
                 type="button"
                 aria-pressed={granularity === g.id}
                 onClick={() => setGranularity(g.id)}
-                className={`whitespace-nowrap px-3 py-1.5 text-sm rounded-md transition-colors ${
+                disabled={!canEdit}
+                className={`whitespace-nowrap px-3 py-1.5 text-sm rounded-md transition-colors disabled:cursor-default ${
                   granularity === g.id
                     ? 'bg-primary text-white font-medium shadow-sm'
-                    : 'text-gray-600 hover:bg-gray-200'
+                    : canEdit ? 'text-gray-600 hover:bg-gray-200' : 'text-gray-400'
                 }`}
               >
                 {g.label}
@@ -795,7 +841,8 @@ function getDurationLabel(interval) {
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="w-40 border rounded-lg px-3 py-1.5 text-sm bg-white"
+            disabled={!canEdit}
+            className="w-40 border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-500"
           />
         </div>
         <div>
@@ -810,16 +857,19 @@ function getDurationLabel(interval) {
             value={durationDraft ?? String(durationCount)}
             onChange={(e) => setDurationCount(e.target.value)}
             onBlur={() => setDurationDraft(null)}
-            className="w-20 border rounded-lg px-3 py-1.5 text-sm bg-white"
+            disabled={!canEdit}
+            className="w-20 border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-500"
           />
         </div>
-        <button
-          type="button"
-          onClick={addStep}
-          className="ml-auto bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 hover:bg-primary-light"
-        >
-          <Plus size={16} /> Aggiungi step
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={addStep}
+            className="ml-auto bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 hover:bg-primary-light"
+          >
+            <Plus size={16} /> Aggiungi step
+          </button>
+        )}
       </div>
       {saveError && <p role="alert" className="text-sm text-red-700">Master Plan non salvato: {saveError}. Premi Salva ora per riprovare.</p>}
       {activities !== null && activitiesError && <p role="alert" className="text-xs text-red-700">{activitiesError}</p>}
@@ -942,18 +992,18 @@ function getDurationLabel(interval) {
                   <>
                     <button
                       type="button"
-                      onClick={() => setEditingStepId(step.id)}
-                      className="flex-1 min-w-0 text-left text-sm text-gray-800 px-2 py-1 rounded hover:bg-gray-100"
-                      title="Modifica nome"
+                      onClick={() => canEdit && setEditingStepId(step.id)}
+                      className={`flex-1 min-w-0 text-left text-sm text-gray-800 px-2 py-1 rounded ${canEdit ? 'hover:bg-gray-100' : 'cursor-default'}`}
+                      title={canEdit ? 'Modifica nome' : step.label}
                     >
                       <span className="block truncate">{step.label}</span>
                     </button>
                     {getDelayStatus(step) && (
-                      <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold group-hover:hidden group-focus-within:hidden ${getDelayStatus(step).className}`}>
+                      <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${canEdit ? 'group-hover:hidden group-focus-within:hidden' : ''} ${getDelayStatus(step).className}`}>
                         {getDelayStatus(step).label}
                       </span>
                     )}
-                    <div className="hidden group-hover:flex group-focus-within:flex flex-shrink-0 items-center">
+                    <div className={`${canEdit ? 'hidden group-hover:flex group-focus-within:flex' : 'hidden'} flex-shrink-0 items-center`}>
                       <button type="button" onClick={() => moveStep(step.id, 'up')} disabled={idx === 0} aria-label="Sposta su" title="Sposta su" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30">
                         <ChevronUp size={14} />
                       </button>
@@ -1029,9 +1079,11 @@ function getDurationLabel(interval) {
                               borderBottomRightRadius: isEnd
                                 ? '6px'
                                 : '0',
-                                                            cursor: active
-                                ? 'grab'
-                                : 'crosshair',
+                                                            cursor: !canEdit
+                                ? 'default'
+                                : active
+                                  ? 'grab'
+                                  : 'crosshair',
                               borderLeft: current
                                 ? '2px solid #ef4444'
                                 : undefined,
@@ -1044,10 +1096,10 @@ function getDurationLabel(interval) {
                             title={
                               active
                                 ? `${row.label}: ${interval.start} - ${interval.end} (${durationLabel})`
-                                : `${row.label}: trascina per creare`
+                                : canEdit ? `${row.label}: trascina per creare` : row.label
                             }
                           >
-                            {isStart && active && (
+                            {isStart && active && canEdit && (
                               <span
                                 onMouseDown={(event) => startResize(
                                   step,
@@ -1060,7 +1112,7 @@ function getDurationLabel(interval) {
                               />
                             )}
 
-                            {isEnd && active && (
+                            {isEnd && active && canEdit && (
                               <span
                                 onMouseDown={(event) => startResize(
                                   step,
