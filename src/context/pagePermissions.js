@@ -9,6 +9,8 @@ const KAIZEN_TYPE_KEYS = {
   Progetto: 'kaizen_progetto',
 }
 
+const HIDDEN_KEYS = new Set(['kaizen_major'])
+
 const PARENT_KEYS = {
   kaizen_quick: 'kaizen',
   kaizen_standard: 'kaizen',
@@ -67,6 +69,7 @@ export function usePagePermissions() {
   }, [])
 
   const canViewKey = key => {
+    if (HIDDEN_KEYS.has(key)) return false
     if (!user || user.role === 'admin' || !key) return true
     const rolePages = data?.permissions?.[user.role]
     if (!rolePages) return true
