@@ -209,7 +209,7 @@ function MultiSelect({ options, value, onChange, placeholder }) {
   )
 }
 
-export default function WasteReworkPareto({ items = [], config, onApply, onConfigChange }) {
+export default function WasteReworkPareto({ items = [], config, onApply, onConfigChange, selected = [], onSelect, locked = false }) {
   const { isAdmin } = useAuth()
   const [filtri, setFiltri] = useState(() => normalizzaFiltri(config?.filtri))
   const [info, setInfo] = useState(null)
@@ -221,6 +221,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
   const [versione, setVersione] = useState(0)
   const richiesta = useRef(0)
   const inputFile = useRef(null)
+  const primoRender = useRef(true)
 
   const caricaMeta = async () => {
     try {
@@ -260,7 +261,22 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
     return () => clearTimeout(timer)
   }, [filtri, info?.sincronizzato, versione])
 
+  useEffect(() => {
+    if (primoRender.current) {
+      primoRender.current = false
+      return
+    }
+    if (onApply || !onConfigChange) return
+    onConfigChange({ ...(config || {}), filtri, unita: 'kg' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtri])
+
   const aggiorna = (campo, valore) => setFiltri(prec => ({ ...prec, [campo]: valore }))
+  const voceSelezionata = label => selected.includes(label)
+  const alternaVoce = label => {
+    if (!onSelect || locked) return
+    onSelect(voceSelezionata(label) ? selected.filter(v => v !== label) : [...selected, label])
+  }
 
   const alternaReparto = (reparto) => {
     setFiltri(prec => {
@@ -532,6 +548,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
+                    {onSelect && <th className="px-3 py-2 text-left w-24">Seleziona</th>}
                     <th className="px-3 py-2 text-left">Voce</th>
                     <th className="px-3 py-2 text-right">kg</th>
                     <th className="px-3 py-2 text-right">% sul totale</th>
@@ -541,7 +558,19 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 </thead>
                 <tbody>
                   {dati.elementi.map(elemento => (
-                    <tr key={elemento.label} className="border-t">
+                    <tr key={elemento.label} className={`border-t ${voceSelezionata(elemento.label) ? 'bg-emerald-50/60 font-semibold' : ''}`}>
+                      {onSelect && (
+                        <td className="px-3 py-1.5">
+                          <input
+                            type="checkbox"
+                            checked={voceSelezionata(elemento.label)}
+                            disabled={locked}
+                            aria-label={`Seleziona ${elemento.label}`}
+                            onChange={() => alternaVoce(elemento.label)}
+                            className="w-4 h-4"
+                          />
+                        </td>
+                      )}
                       <td className="px-3 py-1.5">{elemento.label}</td>
                       <td className="px-3 py-1.5 text-right font-semibold text-primary">{formatKg(elemento.value)}</td>
                       <td className="px-3 py-1.5 text-right text-gray-500">
@@ -556,6 +585,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
             </div>
           )}
 
+          {onApply && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2">
             <p className="text-xs text-yellow-800">
               {config?.estratto_il
@@ -572,6 +602,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
               Usa nel Loss Deployment
             </button>
           </div>
+          )}
         </>
       )}
     </div>
