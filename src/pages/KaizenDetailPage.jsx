@@ -15,7 +15,7 @@ import KaizenAzioniList from '../components/kaizen/KaizenAzioniList'
 import ConsolidatedActionPlans from '../components/kaizen/ConsolidatedActionPlans'
 import UserPicker from '../components/UserPicker'
 import ImageUpload from '../components/ImageUpload'
-import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_QUICK, CHECKLIST_GEMBA_STANDARD } from '../components/kaizen/GembaChecklist'
+import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_QUICK } from '../components/kaizen/GembaChecklist'
 import DocumentUpload from '../components/DocumentUpload'
 import { useAllConfigurations } from '../hooks/useConfigurations'
 import { usePillars } from '../hooks/usePillars'
@@ -25,7 +25,7 @@ import { usePagePermissions } from '../context/pagePermissions'
 import ParetoChart from '../components/pillar/ParetoChart'
 import WasteReworkPareto from '../components/kaizen/WasteReworkPareto'
 import ProgettoView from '../components/kaizen/ProgettoView'
-import StandardV2Steps, { buildStandardV2Tabs } from '../components/kaizen/StandardV2Steps'
+import StandardSteps, { buildStandardTabs } from '../components/kaizen/StandardSteps'
 
 
 function macchineDiLinea(linea) {
@@ -254,7 +254,7 @@ const [reparti, setReparti] = useState([])
   const livelloAttuale = getLivelloFromKaizen(kaizen)
   const indiceLivello = LIVELLI.indexOf(livelloAttuale)
   const isStandard = livelloAttuale === 'Standard'
-  const tabs = isStandard ? buildStandardV2Tabs(isAdmin) : buildTabsForLivello(livelloAttuale, isAdmin)
+  const tabs = isStandard ? buildStandardTabs(isAdmin) : buildTabsForLivello(livelloAttuale, isAdmin)
 
   const isLocked = kaizen?.stato === 'Chiuso' || kaizen?.stato === 'Cancelled'
 
@@ -915,7 +915,7 @@ locked={isLocked}
       )}
 
       {activeTab === 'gemba' && (
-        <GembaObiettiviTab kaizen={kaizen} setKaizen={setKaizen} updateField={updateField} basic={livelloAttuale === 'Standard'} locked={isLocked} />
+        <GembaObiettiviTab kaizen={kaizen} setKaizen={setKaizen} updateField={updateField} locked={isLocked} />
       )}
 
             {activeTab === 'masterplan' && (
@@ -1075,8 +1075,8 @@ locked={isLocked}
         </div>
       )}
 
-      {isStandard && <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} onPersist={() => saveKaizen(false)} />}
-        {activeTab === 'v2_rca' && isStandard && (
+      {isStandard && <StandardSteps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} onPersist={() => saveKaizen(false)} />}
+        {activeTab === 'std_rca' && isStandard && (
           <div className="mt-6">
             <FigliTab
               kaizenId={id}
@@ -2603,7 +2603,7 @@ function LossParetoManuale({ value = [], onChange }) {
   )
 }
 
-function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basic = false, locked = false }) {
+function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, locked = false }) {
   const gp = kaizen.gemba_plan || {}
   const perditeItems = kaizen.loss_pareto?.items || []
 
@@ -2639,11 +2639,7 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basi
 
   const smartOk = kaizen.obiettivi?.kpi && kaizen.obiettivi?.start !== undefined && kaizen.obiettivi?.start !== '' && kaizen.obiettivi?.target !== undefined && kaizen.obiettivi?.target !== '' && kaizen.obiettivi?.scadenza
 
-  const quickChecklist = useGembaChecklist('checklist_gemba_quick', CHECKLIST_GEMBA_QUICK)
-  const standardChecklist = useGembaChecklist('checklist_gemba_standard', CHECKLIST_GEMBA_STANDARD)
-  const previousItems = CHECKLIST_GEMBA_QUICK.map(item => ({ key: item.codice.toLowerCase(), label: item.label }))
-  const checklistItems = basic ? standardChecklist : quickChecklist
-  const historical = basic ? previousItems.filter(({ key }) => kaizen.verifica_processo?.[key]?.valore || kaizen.verifica_processo?.[key]?.osservazioni) : []
+  const checklistItems = useGembaChecklist('checklist_gemba_quick', CHECKLIST_GEMBA_QUICK)
 
   return (
     <div className="space-y-6">
@@ -2705,7 +2701,7 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basi
         )}
 
           <label className="block text-xs font-bold text-gray-600 uppercase mb-3">
-            {basic ? 'Checklist Gemba - Condizioni di base' : 'Checklist Gemba - Verifica del processo'}
+            Checklist Gemba - Verifica del processo
           </label>
           <GembaChecklist
             items={checklistItems}
@@ -2768,16 +2764,6 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, basi
         )}
 
       </div>
-
-      {historical.length > 0 && (
-        <details open={locked || undefined} className="rounded-lg border px-4 py-3">
-          <summary className="cursor-pointer text-sm font-medium">Risposte alla checklist precedente</summary>
-          {historical.map(item => {
-            const answer = kaizen.verifica_processo[item.key]
-            return <p key={item.key} className="mt-2 text-xs text-gray-700">{item.label}: {answer.valore || 'Senza esito'}{answer.osservazioni ? ` · ${answer.osservazioni}` : ''}</p>
-          })}
-        </details>
-      )}
 
       {!quick && (
       <div className="bg-white rounded-xl shadow p-6">
