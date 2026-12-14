@@ -74,14 +74,14 @@ const SECTIONS = [
         id: 'checklist_gemba_quick',
         label: 'Checklist Gemba Quick',
         color: 'red',
-        description: 'Domande della checklist Gemba del Quick Kaizen: una voce per domanda. Il codice collega le risposte già date, non cambiarlo sulle domande in uso.',
+        description: 'Domande della checklist Gemba del Quick Kaizen.',
         usedIn: ['Quick Kaizen (Passo 2 - Gemba)'],
       },
       {
         id: 'checklist_gemba_standard',
         label: 'Checklist Gemba Standard',
         color: 'red',
-        description: 'Domande della checklist Gemba dello Standard Kaizen: una voce per domanda. Il codice collega le risposte già date, non cambiarlo sulle domande in uso.',
+        description: 'Domande della checklist Gemba dello Standard Kaizen.',
         usedIn: ['Standard Kaizen (3 - Gemba)'],
       },
     ],
@@ -1044,6 +1044,7 @@ function ConfigManager({ tipo, label, color, onChange }) {
   }
 
   const defaults = CHECKLIST_DEFAULTS[tipo]
+  const isChecklist = tipo.startsWith('checklist_')
   const [importing, setImporting] = useState(false)
 
   async function importDefaults() {
@@ -1114,10 +1115,10 @@ function ConfigManager({ tipo, label, color, onChange }) {
           <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
             <tr>
               <th className="px-3 py-2 text-left w-12"></th>
-              <th className="px-3 py-2 text-left w-16">Icon</th>
-              <th className="px-3 py-2 text-left">Label</th>
-              <th className="px-3 py-2 text-left w-32">Codice</th>
-              <th className="px-3 py-2 text-left">Descrizione</th>
+              {!isChecklist && <th className="px-3 py-2 text-left w-16">Icon</th>}
+              <th className="px-3 py-2 text-left">{isChecklist ? 'Domanda' : 'Label'}</th>
+              {!isChecklist && <th className="px-3 py-2 text-left w-32">Codice</th>}
+              {!isChecklist && <th className="px-3 py-2 text-left">Descrizione</th>}
               <th className="px-3 py-2 text-left w-20">Stato</th>
               <th className="px-3 py-2 text-center w-32">Azioni</th>
             </tr>
@@ -1126,7 +1127,7 @@ function ConfigManager({ tipo, label, color, onChange }) {
             {items.map(item => (
               <tr key={item._id} className={`border-b hover:bg-gray-50 ${!item.attivo ? 'opacity-50' : ''}`}>
                 <td className="px-3 py-2 text-gray-300"><GripVertical size={16} /></td>
-                <td className="px-3 py-2 text-2xl">{item.icon || '-'}</td>
+                {!isChecklist && <td className="px-3 py-2 text-2xl">{item.icon || '-'}</td>}
                 <td className="px-3 py-2 font-medium">
                   <div className="flex items-center gap-2">
                     {item.color && (
@@ -1135,8 +1136,8 @@ function ConfigManager({ tipo, label, color, onChange }) {
                     {item.label}
                   </div>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-gray-500">{item.codice}</td>
-                <td className="px-3 py-2 text-xs text-gray-600 truncate max-w-md">{item.descrizione || '-'}</td>
+                {!isChecklist && <td className="px-3 py-2 font-mono text-xs text-gray-500">{item.codice}</td>}
+                {!isChecklist && <td className="px-3 py-2 text-xs text-gray-600 truncate max-w-md">{item.descrizione || '-'}</td>}
                 <td className="px-3 py-2">
                   <button
                     onClick={() => handleToggle(item._id)}
@@ -1180,6 +1181,7 @@ function ConfigManager({ tipo, label, color, onChange }) {
 }
 
 function ConfigForm({ tipo, label, item, onClose, onSaved }) {
+  const isChecklist = tipo.startsWith('checklist_')
   const [form, setForm] = useState({
     label: item?.label || '',
     codice: item?.codice || '',
@@ -1220,13 +1222,15 @@ function ConfigForm({ tipo, label, item, onClose, onSaved }) {
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3">
           <div>
-            <label className="block text-sm font-medium mb-1">Label <span className="text-red-500">*</span></label>
+            <label className="block text-sm font-medium mb-1">{isChecklist ? 'Domanda' : 'Label'} <span className="text-red-500">*</span></label>
             {tipo.startsWith('checklist_') ? (
               <textarea required autoFocus rows={3} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
             ) : (
               <input required autoFocus value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} className="w-full border rounded-lg px-3 py-2" />
             )}
           </div>
+          {!isChecklist && (
+          <>
           <div>
             <label className="block text-sm font-medium mb-1">Codice</label>
             <input value={form.codice} onChange={(e) => setForm({ ...form, codice: e.target.value.toUpperCase() })} className="w-full border rounded-lg px-3 py-2 font-mono" />
@@ -1248,6 +1252,8 @@ function ConfigForm({ tipo, label, item, onClose, onSaved }) {
               </div>
             </div>
           </div>
+          </>
+          )}
           <label className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg cursor-pointer">
             <input type="checkbox" checked={form.attivo} onChange={(e) => setForm({ ...form, attivo: e.target.checked })} className="w-4 h-4" />
             <span className="text-sm">Attivo</span>
