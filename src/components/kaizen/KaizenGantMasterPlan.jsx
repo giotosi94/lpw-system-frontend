@@ -3,6 +3,10 @@ import api from '../../services/api'
 import { Plus, Trash2, ChevronUp, ChevronDown, Eraser } from 'lucide-react'
 import { MilestoneMarkers, ActivityInspector, withDeadlines, columnForDate } from './MajorPlanMilestones'
 
+const STRIPE_COLORS = ['#ffffff', '#eef2f7']
+const stripeColor = index => STRIPE_COLORS[index % 2]
+const STICKY_SHADOW = { boxShadow: '3px 0 4px -2px rgba(0, 0, 0, 0.18)' }
+
 const ROW_TYPES = [
   { id: 'planned', label: 'Pianificato', color: '#2563eb' },
   { id: 'completed', label: 'Completato', color: '#10b981' },
@@ -860,8 +864,8 @@ function getDurationLabel(interval) {
           >
           {/* Header anni */}
           <div className="flex border-b bg-primary text-white sticky top-0 z-10">
-            <div className="w-12 px-2 py-2 text-xs font-bold text-center border-r border-blue-700"></div>
-            <div className="w-80 px-3 py-2 text-xs font-bold border-r border-blue-700">Step macro</div>
+            <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-primary px-2 py-2 text-xs font-bold text-center border-r border-blue-700"></div>
+            <div className="w-80 flex-shrink-0 sticky left-12 z-30 bg-primary px-3 py-2 text-xs font-bold border-r border-blue-700" style={STICKY_SHADOW}>Step macro</div>
             {yearGroups.map((yg, i) => (
               <div
                 key={i}
@@ -875,8 +879,8 @@ function getDurationLabel(interval) {
 
           {/* Header periodi */}
           <div className="flex border-b bg-gray-50">
-            <div className="w-12 border-r" />
-            <div className="w-80 border-r" />
+            <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-gray-50 border-r" />
+            <div className="w-80 flex-shrink-0 sticky left-12 z-30 bg-gray-50 border-r" style={STICKY_SHADOW} />
             {columns.map((col, ci) => {
               const current = isTodayColumn(ci)
 
@@ -908,12 +912,22 @@ function getDurationLabel(interval) {
 
           {/* Righe steps */}
           {data.steps.map((step, idx) => (
-            <div key={step.id} className="group flex border-b hover:bg-gray-50">
-              <div className="w-12 px-2 py-2 text-sm font-bold text-center border-r flex items-center justify-center bg-blue-50 text-primary">
+            <div
+              key={step.id}
+              className="group flex border-b border-gray-300"
+              style={{ backgroundColor: stripeColor(idx) }}
+            >
+              <div
+                className="w-12 flex-shrink-0 sticky left-0 z-30 px-2 py-2 text-sm font-bold text-center border-r flex items-center justify-center text-primary"
+                style={{ backgroundColor: stripeColor(idx) }}
+              >
                 {step.num}
               </div>
 
-              <div className="w-80 px-2 py-1 border-r flex items-center gap-1 min-w-0">
+              <div
+                className="w-80 flex-shrink-0 sticky left-12 z-30 px-2 py-1 border-r flex items-center gap-1 min-w-0"
+                style={{ backgroundColor: stripeColor(idx), ...STICKY_SHADOW }}
+              >
                 {editingStepId === step.id ? (
                   <input
                     autoFocus
