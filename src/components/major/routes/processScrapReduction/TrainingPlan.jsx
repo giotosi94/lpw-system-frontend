@@ -34,7 +34,7 @@ function linkedFromPhases(allStepsData) {
   return found
 }
 
-export default function TrainingPlan({ stepData, onChange, allStepsData }) {
+export default function TrainingPlan({ stepData, onChange, allStepsData, standard = false }) {
   const [extra, setExtra] = useState(() => list(stepData?.dati?.documenti_extra))
   const [documents, setDocuments] = useState([])
   const [reports, setReports] = useState({})
@@ -147,9 +147,11 @@ export default function TrainingPlan({ stepData, onChange, allStepsData }) {
     <div className="space-y-6">
       <section className={panel}>
         <h3 className={heading}>FORMAZIONE OPERATORI</h3>
-        <p className="text-sm text-gray-600 mb-4">
-          Gli OPL e le SOP collegati alle anomalie (fase 2) e ai nuovi standard (fase 6) compaiono qui. Pubblicali, segui le letture e verifica in campo.
-        </p>
+        {!standard && (
+          <p className="text-sm text-gray-600 mb-4">
+            Gli OPL e le SOP collegati alle anomalie (fase 2) e ai nuovi standard (fase 6) compaiono qui. Pubblicali, segui le letture e verifica in campo.
+          </p>
+        )}
 
         {totals.assegnati > 0 && (
           <p className="text-sm text-gray-700 mb-4">
@@ -175,7 +177,7 @@ export default function TrainingPlan({ stepData, onChange, allStepsData }) {
               {loading ? (
                 <tr><td colSpan="6" className="p-6 text-center text-gray-400">Caricamento...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan="6" className="p-6 text-center text-gray-400">Nessun documento collegato nelle fasi 2 e 6.</td></tr>
+                <tr><td colSpan="6" className="p-6 text-center text-gray-400">{standard ? 'Nessun documento.' : 'Nessun documento collegato nelle fasi 2 e 6.'}</td></tr>
               ) : rows.map(row => {
                 const doc = docById.get(row.id)
                 const report = reports[row.id]
@@ -204,13 +206,17 @@ export default function TrainingPlan({ stepData, onChange, allStepsData }) {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <select aria-label="Aggiungi documento" value={adding} onChange={event => setAdding(event.target.value)} className="min-w-0 flex-1 max-w-md border border-gray-300 rounded px-2 py-2 text-sm bg-white">
-            <option value="">Aggiungi un altro OPL o SOP</option>
-            {available.map(doc => <option key={doc._id} value={doc._id}>{doc.tipo} {shortNumber(doc.numero)} - {doc.titolo}</option>)}
-          </select>
-          <button type="button" onClick={addDocument} disabled={!adding} className="inline-flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
-            <Plus size={16} /> Aggiungi
-          </button>
+          {!standard && (
+            <>
+              <select aria-label="Aggiungi documento" value={adding} onChange={event => setAdding(event.target.value)} className="min-w-0 flex-1 max-w-md border border-gray-300 rounded px-2 py-2 text-sm bg-white">
+                <option value="">Aggiungi un altro OPL o SOP</option>
+                {available.map(doc => <option key={doc._id} value={doc._id}>{doc.tipo} {shortNumber(doc.numero)} - {doc.titolo}</option>)}
+              </select>
+              <button type="button" onClick={addDocument} disabled={!adding} className="inline-flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
+                <Plus size={16} /> Aggiungi
+              </button>
+            </>
+          )}
           <button type="button" onClick={loadAll} className={`${smallButton} inline-flex items-center gap-1 ml-auto`}>
             <RefreshCw size={13} /> Aggiorna
           </button>
