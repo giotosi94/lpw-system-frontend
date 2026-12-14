@@ -1031,7 +1031,21 @@ locked={isLocked}
         </div>
       )}
 
-      <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} /> {activeTab === 'figli' && (
+      <StandardV2Steps activeTab={activeTab} kaizen={kaizen} setKaizen={setKaizen} kaizenId={id} locked={isLocked} onPersist={() => saveKaizen(false)} />
+        {activeTab === 'v2_rca' && kaizen.standard_v2 && (
+          <div className="mt-6">
+            <FigliTab
+              kaizenId={id}
+              kaizenNumero={kaizen.numero}
+              kaizenLivello={livelloAttuale}
+              kaizenReparto={kaizen.reparto}
+              kaizenLinea={kaizen.linea}
+              onUpdate={() => {}}
+              hideCreate
+            />
+          </div>
+        )}
+ {activeTab === 'figli' && (
         <FigliTab
           kaizenId={id}
           kaizenNumero={kaizen.numero}
@@ -1572,7 +1586,7 @@ function PlaceholderTab({ title, subtitle, steps, features, phase, target }) {
 // ──────────────────────────────────────────────────────────
 // FIGLI TAB — Quick Kaizen collegati al progetto Standard/Major
 // ──────────────────────────────────────────────────────────
-function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizenLinea, onUpdate }) {
+function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizenLinea, onUpdate, hideCreate = false }) {
   const [figli, setFigli] = useState([])
   const [loading, setLoading] = useState(true)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -1806,13 +1820,15 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
               Collega {isProgetto ? 'Kaizen' : 'Quick'} esistente
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-light text-sm font-medium whitespace-nowrap"
-            >
-              Crea {nomeFiglio}
-            </button>
+            {!hideCreate && (
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(true)}
+                className="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-light text-sm font-medium whitespace-nowrap"
+              >
+                Crea {nomeFiglio}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -2009,9 +2025,11 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
           <p className="text-sm text-gray-500 mb-4">
             {`Un ${kaizenLivello} Kaizen può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.`}
           </p>
-          <button onClick={() => setShowCreateModal(true)} className="text-primary hover:underline">
-            Crea il primo {nomeFiglio}
-          </button>
+          {!hideCreate && (
+            <button onClick={() => setShowCreateModal(true)} className="text-primary hover:underline">
+              Crea il primo {nomeFiglio}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
