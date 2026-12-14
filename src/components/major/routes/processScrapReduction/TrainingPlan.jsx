@@ -162,11 +162,11 @@ export default function TrainingPlan({ stepData, onChange, allStepsData, standar
         {error && <p role="alert" className="text-sm text-red-700 mb-3">{error}</p>}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-sm">
+          <table className={`w-full text-sm ${standard ? 'min-w-[720px]' : 'min-w-[820px]'}`}>
             <thead>
               <tr className="text-left text-gray-600 border-b">
                 <th className="p-2 font-medium">Documento</th>
-                <th className="p-2 font-medium">Origine</th>
+                {!standard && <th className="p-2 font-medium">Origine</th>}
                 <th className="p-2 font-medium">Lette</th>
                 <th className="p-2 font-medium">Test superato</th>
                 <th className="p-2 font-medium">Verificate</th>
@@ -175,9 +175,9 @@ export default function TrainingPlan({ stepData, onChange, allStepsData, standar
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="6" className="p-6 text-center text-gray-400">Caricamento...</td></tr>
+                <tr><td colSpan={standard ? 5 : 6} className="p-6 text-center text-gray-400">Caricamento...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan="6" className="p-6 text-center text-gray-400">{standard ? 'Nessun documento.' : 'Nessun documento collegato nelle fasi 2 e 6.'}</td></tr>
+                <tr><td colSpan={standard ? 5 : 6} className="p-6 text-center text-gray-400">{standard ? 'Nessun documento.' : 'Nessun documento collegato nelle fasi 2 e 6.'}</td></tr>
               ) : rows.map(row => {
                 const doc = docById.get(row.id)
                 const report = reports[row.id]
@@ -188,6 +188,7 @@ export default function TrainingPlan({ stepData, onChange, allStepsData, standar
                     key={row.id}
                     label={labelFor(row)}
                     origine={row.origine}
+                    showOrigine={!standard}
                     doc={doc}
                     summary={summary}
                     open={open}
@@ -236,7 +237,7 @@ export default function TrainingPlan({ stepData, onChange, allStepsData, standar
   )
 }
 
-function TrainingRow({ label, origine, doc, summary, open, onToggle, onOpen, onPublish, onRemove, righe, saving, onVerifica }) {
+function TrainingRow({ label, origine, showOrigine = true, doc, summary, open, onToggle, onOpen, onPublish, onRemove, righe, saving, onVerifica }) {
   const published = Boolean(doc?.pubblicata)
   const total = summary?.destinatari || 0
   const cell = (value, show = true) => (published && show ? `${pct(value, total)}% (${value}/${total})` : '—')
@@ -246,7 +247,7 @@ function TrainingRow({ label, origine, doc, summary, open, onToggle, onOpen, onP
         <td className="p-2">
           <button type="button" onClick={onOpen} disabled={!doc} className="text-left font-medium text-primary hover:underline disabled:text-gray-500 disabled:no-underline">{label}</button>
         </td>
-        <td className="p-2 text-xs text-gray-500">{origine}</td>
+        {showOrigine && <td className="p-2 text-xs text-gray-500">{origine}</td>}
         <td className="p-2">{published ? cell(summary?.confermati || 0) : <span className="text-xs text-amber-700">Non pubblicato</span>}</td>
         <td className="p-2">{cell(summary?.test_superati || 0, summary?.test_presente)}</td>
         <td className="p-2">{cell(summary?.verificati || 0)}</td>
@@ -268,7 +269,7 @@ function TrainingRow({ label, origine, doc, summary, open, onToggle, onOpen, onP
       </tr>
       {open && (
         <tr className="border-b bg-gray-50">
-          <td colSpan="6" className="p-3">
+          <td colSpan={showOrigine ? 6 : 5} className="p-3">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-gray-500">
