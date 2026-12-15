@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
-import { useState, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import UserInitials from './UserInitials'
-
 
 export function isAPLocked(ap, statiConfig = []) {
   if (!ap) return false
@@ -51,16 +50,18 @@ function CollegatoBadge({ ap }) {
   const origin = getActionPlanOrigin(ap)
   const labels = { kaizen: 'Kaizen', dashboard: 'Meeting', pillar: 'Pilastro', segnalazione: 'Segnalazione', manuale: 'Non collegato', other: 'Altro' }
   const paths = { kaizen: '/kaizen/', dashboard: '/dashboard/', pillar: '/pillars/', segnalazione: '/segnalazioni?open=' }
-  const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : paths[origin]
+  const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : Reflect.get(paths, origin)
   const label = String(ap.parent_label || '').trim()
-  const code = ap.parent_numero || ap.parent_code || label.match(/\b[A-Z][A-Z0-9]*-\d+\b/i)?.[0] || (label && !/\s/.test(label) ? label : '')
+  const codeMatch = label.match(/\b[A-Z][A-Z0-9]*-\d+\b/i)
+  const code = ap.parent_numero || ap.parent_code || (codeMatch ? codeMatch.at(0) : '') || (label && !/\s/.test(label) ? label : '')
   const isMeeting = origin === 'dashboard'
   const text = isMeeting ? (label || code) : code
+  const originLabel = Reflect.get(labels, origin)
   const content = text
-    ? <span className="inline-block max-w-[16rem] truncate align-bottom bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
+    ? <span className="inline-block max-w-full truncate align-bottom bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
     : <span className="text-xs text-gray-500" aria-label="Non collegato">—</span>
   return path && ap.parent_id && text
-    ? <Link to={`${path}${encodeURIComponent(ap.parent_id)}`} title={label || labels[origin]} aria-label={`Apri ${labels[origin]} ${text}`} onClick={event => event.stopPropagation()} className="hover:underline">{content}</Link>
+    ? <Link to={`${path}${encodeURIComponent(ap.parent_id)}`} title={label || originLabel} aria-label={`Apri ${originLabel} ${text}`} onClick={event => event.stopPropagation()} className="hover:underline">{content}</Link>
     : content
 }
 
@@ -91,17 +92,118 @@ function getStatoStyle(stato, statiConfig = []) {
     Annullato: 'bg-gray-100 text-gray-500 border-gray-300',
   }
   return {
-    className: defaultMap[stato] || 'bg-gray-100 text-gray-700 border-gray-300',
+    className: Reflect.get(defaultMap, stato) || 'bg-gray-100 text-gray-700 border-gray-300',
     style: {},
   }
 }
 
+const AP_COLUMN_STORAGE_KEY = 'lpw_ap_column_widths_v1'
+const AP_COLUMN_MAX = 640
+const AP_TITLE_MIN = 220
+
+const AP_COLUMNS = {
+  numero: { width: 96, min: 70 },
+  responsabile: { width: 200, min: 110 },
+  stato: { width: 140, min: 90 },
+  scadenza: { width: 130, min: 90 },
+  step: { width: 220, min: 120 },
+  collegato: { width: 150, min: 90 },
+}
+
+function readColumnWidths() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(AP_COLUMN_STORAGE_KEY) || '{}')
+    return saved && typeof saved === 'object' ? saved : {}
+  } catch (err) {
+    return {}
+  }
+}
+
+function useColumnWidths() {
+  const [widths, setWidths] = useState(readColumnWidths)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AP_COLUMN_STORAGE_KEY, JSON.stringify(widths))
+    } catch (err) {
+      void err
+    }
+  }, [widths])
+
+  const widthOf = key => {
+    const cfg = Reflect.get(AP_COLUMNS, key)
+    const saved = Number(Reflect.get(widths, key))
+    return saved >= cfg.min ? Math.min(saved, AP_COLUMN_MAX) : cfg.width
+  }
+
+  const setWidth = (key, value) => {
+    const cfg = Reflect.get(AP_COLUMNS, key)
+    const clamped = Math.round(Math.min(AP_COLUMN_MAX, Math.max(cfg.min, value)))
+    setWidths(prev => {
+      const next = { ...prev }
+      Reflect.set(next, key, clamped)
+      return next
+    })
+  }
+
+  const resetWidth = key => {
+    setWidths(prev => {
+      const next = { ...prev }
+      Reflect.deleteProperty(next, key)
+      return next
+    })
+  }
+
+  const stepWidth = (key, delta) => setWidth(key, widthOf(key) + delta)
+
+  const startResize = (key, event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startWidth = widthOf(key)
+    const onMove = moveEvent => setWidth(key, startWidth + moveEvent.clientX - startX)
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  return { widthOf, startResize, resetWidth, stepWidth }
+}
+
+function ResizeHandle({ label, onStart, onReset, onStep }) {
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Larghezza colonna ${label}`}
+      tabIndex={0}
+      title="Trascina per cambiare la larghezza (doppio clic per ripristinare)"
+      onMouseDown={onStart}
+      onDoubleClick={onReset}
+      onClick={event => event.stopPropagation()}
+      onKeyDown={event => {
+        if (event.key === 'ArrowLeft') { event.preventDefault(); onStep(-16) }
+        if (event.key === 'ArrowRight') { event.preventDefault(); onStep(16) }
+      }}
+      className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-gold/60 focus-visible:bg-gold/60 outline-none"
+    />
+  )
+}
+
 export function ActionPlanViewSwitch({ value, onChange, showCalendar = true }) {
-  const options = [['list', 'Lista'], ...(showCalendar ? [['calendar', 'Calendario']] : [])]
+  const options = showCalendar ? ['list', 'calendar'] : ['list']
+  const optionLabels = { list: 'Lista', calendar: 'Calendario' }
   if (options.length < 2) return null
   return (
     <div className="inline-flex border border-warm-border rounded-lg overflow-hidden bg-surface" role="group" aria-label="Vista">
-      {options.map(([id, label]) => (
+      {options.map(id => (
         <button
           key={id}
           type="button"
@@ -109,7 +211,7 @@ export function ActionPlanViewSwitch({ value, onChange, showCalendar = true }) {
           onClick={() => onChange(id)}
           className={`px-3 py-1.5 text-xs font-medium ${value === id ? 'bg-primary text-white' : 'bg-surface text-gray-600 hover:bg-background'}`}
         >
-          {label}
+          {Reflect.get(optionLabels, id)}
         </button>
       ))}
     </div>
@@ -139,7 +241,9 @@ export default function ActionPlanViews({
   onViewModeChange,
   hideViewSwitch = false,
 }) {
-  const [internalView, setInternalView] = useState(defaultView)
+  const viewState = useState(defaultView)
+  const internalView = viewState.at(0)
+  const setInternalView = viewState.at(1)
   const requestedView = controlledView || internalView
   const viewMode = requestedView === 'calendar' && showCalendar ? 'calendar' : 'list'
   const setViewMode = onViewModeChange || setInternalView
@@ -164,7 +268,6 @@ export default function ActionPlanViews({
           <ActionPlanViewSwitch value={viewMode} onChange={setViewMode} />
         </div>
       )}
-
       {viewMode === 'list' && (
         <ListView
           plans={plans}
@@ -183,7 +286,6 @@ export default function ActionPlanViews({
           readOnly={readOnly}
         />
       )}
-
       {viewMode === 'calendar' && (
         <CalendarView
           plans={plans}
@@ -198,18 +300,36 @@ function ListView({
   plans, statiConfig, gantSteps, onSelectAP, onEditAP, onDeleteAP, onUnlinkAP,
   onChangeStato, onChangeStepGant, unlinkLabel, showCollegato, showStepGant, compact, readOnly,
 }) {
+  const { widthOf, startResize, resetWidth, stepWidth } = useColumnWidths()
+
+  let fixedTotal = widthOf('numero') + widthOf('responsabile') + widthOf('stato') + widthOf('scadenza')
+  if (showStepGant) fixedTotal += widthOf('step')
+  if (showCollegato) fixedTotal += widthOf('collegato')
+
+  const headCell = (key, label) => (
+    <th key={key} className="relative px-3 py-2 text-left" style={{ width: widthOf(key) }}>
+      <span className="block truncate">{label}</span>
+      <ResizeHandle
+        label={label}
+        onStart={event => startResize(key, event)}
+        onReset={() => resetWidth(key)}
+        onStep={delta => stepWidth(key, delta)}
+      />
+    </th>
+  )
+
   return (
-    <div className={`lpw-card overflow-hidden ${readOnly ? 'ap-home-readonly' : ''}`}>
-      <table className="w-full table-fixed text-sm">
+    <div className={`lpw-card overflow-x-auto ${readOnly ? 'ap-home-readonly' : ''}`}>
+      <table className="w-full table-fixed text-sm" style={{ minWidth: fixedTotal + AP_TITLE_MIN }}>
         <thead className="bg-background/70 border-b border-warm-border text-xs uppercase text-gray-500">
           <tr>
-            <th className="px-3 py-2 text-left w-20">Numero</th>
+            {headCell('numero', 'Numero')}
             <th className="px-3 py-2 text-left">Titolo</th>
-            <th className="px-3 py-2 text-left w-28">Responsabile</th>
-            <th className="px-3 py-2 text-left w-32">Stato</th>
-            <th className="px-3 py-2 text-left w-28">Scadenza</th>
-            {showStepGant && <th className="px-3 py-2 text-left w-48">Step Gant</th>}
-            {showCollegato && <th className="px-3 py-2 text-left w-32">Collegato a</th>}
+            {headCell('responsabile', 'Responsabile')}
+            {headCell('stato', 'Stato')}
+            {headCell('scadenza', 'Scadenza')}
+            {showStepGant && headCell('step', 'Step Gant')}
+            {showCollegato && headCell('collegato', 'Collegato a')}
           </tr>
         </thead>
         <tbody>
@@ -217,28 +337,26 @@ function ListView({
             const deadline = deadlineText(ap, statiConfig)
             const isCancelled = ap.is_cancelled
             const locked = isAPLocked(ap, statiConfig)
+            const statoStyle = getStatoStyle(ap.stato, statiConfig)
             return (
               <tr
                 key={ap._id}
                 className={`group border-b border-warm-border last:border-b-0 hover:bg-background/60 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
                 onClick={() => onSelectAP?.(ap)}
               >
-                <td data-label="Numero" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline">{ap.numero}</td>
+                <td data-label="Numero" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline truncate">{ap.numero}</td>
                 <td data-label="Titolo" className="px-3 py-2 min-w-0">
                   <button type="button" title={ap.titolo} className="block w-full truncate font-medium text-left hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
                 </td>
-                <td data-label="Responsabile" className="px-3 py-2">
+                <td data-label="Responsabile" className="px-3 py-2 overflow-hidden">
                   <Avatar name={ap.responsabile} />
                 </td>
-                <td data-label="Stato" className="px-3 py-2">
-                  {(() => {
-                    const statoStyle = getStatoStyle(ap.stato, statiConfig)
-                    return <span className={`inline-block text-xs px-2.5 py-0.5 rounded-full whitespace-nowrap ${statoStyle.className}`} style={statoStyle.style}>{ap.stato || 'Non definito'}</span>
-                  })()}
+                <td data-label="Stato" className="px-3 py-2 overflow-hidden">
+                  <span className={`inline-block max-w-full truncate align-bottom text-xs px-2.5 py-0.5 rounded-full whitespace-nowrap ${statoStyle.className}`} style={statoStyle.style} title={ap.stato || 'Non definito'}>{ap.stato || 'Non definito'}</span>
                 </td>
-                <td data-label="Scadenza" className="px-3 py-2 text-xs">
+                <td data-label="Scadenza" className="px-3 py-2 text-xs overflow-hidden">
                   {deadline ? (
-                    <span className={`whitespace-nowrap ${deadline.color}`} title={`Scadenza: ${deadline.date}`}>
+                    <span className={`block truncate whitespace-nowrap ${deadline.color}`} title={`Scadenza: ${deadline.date}`}>
                       {deadline.label}
                     </span>
                   ) : '—'}
@@ -263,7 +381,7 @@ function ListView({
                   </td>
                 )}
                 {showCollegato && (
-                  <td data-label="Collegato a" className="px-3 py-2 text-xs">
+                  <td data-label="Collegato a" className="px-3 py-2 text-xs overflow-hidden">
                     <CollegatoBadge ap={ap} />
                   </td>
                 )}
@@ -280,12 +398,10 @@ function CalendarView({ plans, onSelectAP }) {
   const oggi = new Date()
   oggi.setHours(0, 0, 0, 0)
   const apsAttivi = plans.filter(p => !p.is_cancelled && p.stato !== 'Done' && p.stato !== 'Chiuso')
-
   const scaduti = []
   const oggiAPs = []
   const prossimeAPs = []
   const senzaScadenza = []
-
   apsAttivi.forEach(ap => {
     if (!ap.data_scadenza) {
       senzaScadenza.push(ap)
@@ -303,7 +419,6 @@ function CalendarView({ plans, onSelectAP }) {
       prossimeAPs.push(ap)
     }
   })
-
   const sortByDate = (a, b) => {
     if (!a.data_scadenza) return 1
     if (!b.data_scadenza) return -1
@@ -312,13 +427,11 @@ function CalendarView({ plans, onSelectAP }) {
   scaduti.sort(sortByDate)
   oggiAPs.sort(sortByDate)
   prossimeAPs.sort(sortByDate)
-
   const colonne = [
     { id: 'scaduti', label: 'Scaduti', headerBg: 'bg-red-100', headerText: 'text-red-700', border: 'border-red-300', plans: scaduti },
     { id: 'oggi', label: 'Oggi', headerBg: 'bg-yellow-100', headerText: 'text-yellow-800', border: 'border-yellow-300', plans: oggiAPs },
     { id: 'prossime', label: 'Prossimi', headerBg: 'bg-gray-100', headerText: 'text-gray-700', border: 'border-gray-200', plans: prossimeAPs },
   ]
-
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -334,7 +447,6 @@ function CalendarView({ plans, onSelectAP }) {
           </div>
         ))}
       </div>
-
       {senzaScadenza.length > 0 && (
         <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4">
           <div className="flex items-center gap-2 mb-3">
@@ -362,7 +474,7 @@ function CalendarCard({ ap, onClick, compact }) {
       <div className="flex justify-between items-start mb-1">
         <span className="font-mono text-xs text-primary font-bold">{ap.numero}</span>
       </div>
-      <div className="font-medium text-sm mb-2 line-clamp-2 [overflow-wrap:anywhere]" title={ap.titolo}>{ap.titolo}</div>
+      <div className="font-medium text-sm mb-2 line-clamp-2 break-words" title={ap.titolo}>{ap.titolo}</div>
       {ap.tipo && <div className="text-xs text-gray-600 mb-2 truncate" title={ap.tipo}>{ap.tipo}</div>}
       {ap.responsabile && (
         <div className="pt-2 border-t mt-2 text-xs text-gray-700 truncate" title={ap.responsabile}>{ap.responsabile}</div>
