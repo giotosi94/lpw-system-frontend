@@ -22,6 +22,11 @@ const GRANULARITIES = [
 
 const MAX_DURATION = { day: 366, week: 104, month: 60, quarter: 40 }
 
+const LABEL_WIDTH_KEY = 'lpw_masterplan_label_width'
+const LABEL_DEFAULT = 320
+const LABEL_MIN = 200
+const LABEL_MAX = 640
+
 function getDefaultGantData() {
   const currentYear = new Date().getFullYear()
   const today = new Date().toISOString().slice(0, 10)
@@ -142,7 +147,7 @@ function groupColsByYear(columns) {
 /**
  * KaizenGantMasterPlan — Gant configurabile (settimana/mese/trimestre)
  */
-export default function KaizenGantMasterPlan({ title = '', lockable = true, canModify: canModifyProp = true, kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
+export default function KaizenGantMasterPlan({ title = '', stepsLabel = 'Step macro', quartersOnly = false, lockable = true, canModify: canModifyProp = true, kaizen, onSaved, value, onChange, activities = null, onOpenActivityPhase, onRefreshActivities, activitiesLoading = false, activitiesError = '' }) {
   const isControlled = typeof onChange === 'function'
   const savedGant = isControlled ? (value || null) : (kaizen?.gant_master_plan || null)
   const [data, setData] = useState(savedGant || getDefaultGantData())
@@ -158,6 +163,13 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
   const [selectedActivityIds, setSelectedActivityIds] = useState(null)
   const [saveError, setSaveError] = useState('')
   const [durationDraft, setDurationDraft] = useState(null)
+  const [labelWidth, setLabelWidth] = useState(() => {
+    try {
+      const saved = parseInt(window.localStorage.getItem(LABEL_WIDTH_KEY), 10)
+      if (saved >= LABEL_MIN && saved <= LABEL_MAX) return saved
+    } catch (err) { /* storage non disponibile */ }
+    return LABEL_DEFAULT
+  })
   const saveInFlight = useRef(false)
   const gridScrollRef = useRef(null)
   const [gridWidth, setGridWidth] = useState(0)
@@ -180,6 +192,37 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
   }, [])
 
   useEffect(() => { dataRef.current = data }, [data])
+
+  useEffect(() => {
+    try { window.localStorage.setItem(LABEL_WIDTH_KEY, String(labelWidth)) } catch (err) { /* storage non disponibile */ }
+  }, [labelWidth])
+
+  function clampLabelWidth(value) {
+    return Math.min(LABEL_MAX, Math.max(LABEL_MIN, value))
+  }
+
+  function startLabelResize(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startWidth = labelWidth
+    const onMove = moveEvent => setLabelWidth(clampLabelWidth(startWidth + moveEvent.clientX - startX))
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  function onLabelResizeKey(event) {
+    if (event.key === 'ArrowLeft') { event.preventDefault(); setLabelWidth(width => clampLabelWidth(width - 16)) }
+    if (event.key === 'ArrowRight') { event.preventDefault(); setLabelWidth(width => clampLabelWidth(width + 16)) }
+  }
 
   useEffect(() => {
     const handleMouseUp = () => {
@@ -515,82 +558,6 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
     return today >= column.fullDate && today < nextColumn.fullDate
   }
 
-  function getDelayStatus(step) {
-    const planned = getStepInterval(step, 'planned')
-    const completed = getStepInterval(step, 'completed')
-
-    if (!planned?.end) return null
-
-    if (completed?.end) {
-      if (completed.end > planned.end) {
-        return {
-          label: 'Completato in ritardo',
-          className: 'bg-orange-100 text-orange-700',
-        }
-      }
-
-      return {
-        label: 'Completato nei tempi',
-        className: 'bg-green-100 text-green-700',
-      }
-    }
-
-    if (today > planned.end) {
-      return {
-        label: 'In ritardo',
-        className: 'bg-red-100 text-red-700',
-      }
-    }
-
-    return {
-      label: 'In corso',
-      className: 'bg-blue-100 text-blue-700',
-    }
-  }
-
-  function getDurationLabel(interval) {
-    if (!interval?.start || !interval?.end) return ''
-
-    const start = new Date(`${interval.start}T12:00:00`)
-    const end = new Date(`${interval.end}T12:00:00`)
-
-    const days = Math.round((end - start) / 86400000) + 1
-
-    if (granularity === 'day') {
-      return `${days} giorni`
-    }
-
-    if (granularity === 'week') {
-      const weeks = Math.max(1, Math.round(days / 7))
-      return `${weeks} settimane`
-    }
-
-    if (granularity === 'month') {
-      const months = Math.max(
-        1,
-        ((end.getFullYear() - start.getFullYear()) * 12)
-          + end.getMonth()
-          - start.getMonth()
-          + 1
-      )
-
-      return `${months} mesi`
-    }
-
-    const quarters = Math.max(
-      1,
-      Math.round(
-        (
-          ((end.getFullYear() - start.getFullYear()) * 12)
-          + end.getMonth()
-          - start.getMonth()
-        ) / 3
-      ) + 1
-    )
-
-    return `${quarters} trimestri`
-  }
-
   function clearRow(stepId) {
     if (!canEdit) return
     if (!confirm('Pulire pianificato e completato di questa attività?')) return
@@ -696,6 +663,27 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
     setData(prev => ({ ...prev, [field]: v }))
   }
 
+  function setYearRange(field, value) {
+    if (!canEdit) return
+    const year = parseInt(value, 10)
+    if (!year || year < 2000 || year > 2100) return
+    const currentStart = parseInt(startDate.slice(0, 4), 10)
+    const currentEnd = columns.length ? columns[columns.length - 1].year : currentStart
+    const nextStart = field === 'start' ? year : currentStart
+    let nextEnd = field === 'end' ? year : currentEnd
+    if (nextEnd < nextStart) nextEnd = nextStart
+    const maxYears = Math.floor(MAX_DURATION.quarter / 4)
+    if (nextEnd - nextStart + 1 > maxYears) nextEnd = nextStart + maxYears - 1
+    setData(prev => ({
+      ...prev,
+      granularity: 'quarter',
+      start_date: `${nextStart}-01-01`,
+      start_year: nextStart,
+      end_year: nextEnd,
+      duration_count: (nextEnd - nextStart + 1) * 4,
+    }))
+  }
+
   function setGranularity(g) {
     if (!canEdit) return
 
@@ -741,7 +729,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
     }))
   }
 
-  const granularity = data.granularity || 'month'
+  const granularity = quartersOnly ? 'quarter' : (data.granularity || 'month')
   const startDate = data.start_date || `${data.start_year || new Date().getFullYear()}-01-01`
 
   const durationCount = data.duration_count || (
@@ -770,7 +758,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
         ? 54
         : 72
 
-  const FIXED_COLUMNS_WIDTH = 368
+  const FIXED_COLUMNS_WIDTH = 48 + labelWidth
   const fittedCellWidth = columns.length && gridWidth > FIXED_COLUMNS_WIDTH
     ? Math.floor((gridWidth - FIXED_COLUMNS_WIDTH) / columns.length)
     : 0
@@ -790,7 +778,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
   return (
     <div className="w-full max-w-full min-w-0 overflow-hidden space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {title ? <h2 className="text-xl font-bold text-gray-800">{title}</h2> : <span />}
+        {title ? <h2 className="lpw-section-title flex-1 min-w-[200px]">{title}</h2> : <span className="flex-1" />}
         <div className="flex items-center gap-3 text-xs" aria-live="polite">
           {saving ? <span className="text-gray-500">Salvataggio...</span> :
            hasUnsavedChanges ? <span className="text-orange-600 font-medium">Modifiche non salvate</span> :
@@ -829,7 +817,39 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
         </div>
       </div>
 
+      {(!quartersOnly || canEdit) && (
       <div className="flex flex-wrap items-end gap-3">
+        {quartersOnly ? (
+          <>
+            <div>
+              <label htmlFor="mp-year-start" className="block text-xs font-bold text-gray-600 uppercase mb-1">Anno inizio</label>
+              <input
+                id="mp-year-start"
+                type="number"
+                min="2000"
+                max="2100"
+                value={startDate.slice(0, 4)}
+                onChange={(e) => setYearRange('start', e.target.value)}
+                disabled={!canEdit}
+                className="w-28 border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="mp-year-end" className="block text-xs font-bold text-gray-600 uppercase mb-1">Anno fine</label>
+              <input
+                id="mp-year-end"
+                type="number"
+                min="2000"
+                max="2100"
+                value={columns.length ? columns[columns.length - 1].year : ''}
+                onChange={(e) => setYearRange('end', e.target.value)}
+                disabled={!canEdit}
+                className="w-28 border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-500"
+              />
+            </div>
+          </>
+        ) : (
+          <>
         <div>
           <span className="block text-xs font-bold text-gray-600 uppercase mb-1">Granularità</span>
           <div role="group" aria-label="Granularità" className="inline-flex rounded-lg border bg-gray-50 p-0.5">
@@ -864,7 +884,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
         </div>
         <div>
           <label htmlFor="mp-duration" className="block text-xs font-bold text-gray-600 uppercase mb-1">
-            {granularity === 'day' ? 'Giorni' : granularity === 'week' ? 'Settimane' : granularity === 'month' ? 'Mesi' : 'Trimestri'}
+            Durata
           </label>
           <input
             id="mp-duration"
@@ -878,6 +898,8 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
             className="w-20 border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-gray-50 disabled:text-gray-500"
           />
         </div>
+          </>
+        )}
         {canEdit && (
           <button
             type="button"
@@ -888,6 +910,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
           </button>
         )}
       </div>
+      )}
 
       {saveError && <p role="alert" className="text-sm text-red-700">Master Plan non salvato: {saveError}. Premi Salva ora per riprovare.</p>}
       {activities !== null && activitiesError && <p role="alert" className="text-xs text-red-700">{activitiesError}</p>}
@@ -914,7 +937,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
       </div>
 
       {/* Griglia Gant */}
-      <div className="w-full max-w-full min-w-0 bg-white rounded-xl shadow overflow-hidden">
+      <div className="w-full max-w-full min-w-0 bg-white rounded-lg border border-warm-border overflow-hidden">
         <div
           ref={gridScrollRef}
           className="block w-full max-w-full min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain"
@@ -932,12 +955,25 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
           >
           {/* Header anni */}
           <div className="flex border-b bg-primary text-white sticky top-0 z-10">
-            <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-primary px-2 py-2 text-xs font-bold text-center border-r border-blue-700"></div>
-            <div className="w-80 flex-shrink-0 sticky left-12 z-30 bg-primary px-3 py-2 text-xs font-bold border-r border-blue-700" style={STICKY_SHADOW}>Step macro</div>
+            <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-primary px-2 py-2 text-xs font-bold text-center border-r border-white/20"></div>
+            <div className="relative flex-shrink-0 sticky left-12 z-30 bg-primary px-3 py-2 text-xs font-bold border-r border-white/20" style={{ width: labelWidth, minWidth: labelWidth, ...STICKY_SHADOW }}>
+              {stepsLabel}
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Larghezza colonna step"
+                tabIndex={0}
+                title="Trascina per cambiare la larghezza (doppio clic per ripristinare)"
+                onMouseDown={startLabelResize}
+                onDoubleClick={() => setLabelWidth(LABEL_DEFAULT)}
+                onKeyDown={onLabelResizeKey}
+                className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-gold/70 focus-visible:bg-gold/70 outline-none"
+              />
+            </div>
             {yearGroups.map((yg, i) => (
               <div
                 key={i}
-                className="border-r border-blue-700 text-center font-bold text-xs py-2"
+                className="border-r border-white/20 text-center font-bold text-xs py-2"
                 style={{ width: yg.count * CELL_WIDTH }}
               >
                 {yg.year}
@@ -948,7 +984,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
           {/* Header periodi */}
           <div className="flex border-b bg-gray-50">
             <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-gray-50 border-r" />
-            <div className="w-80 flex-shrink-0 sticky left-12 z-30 bg-gray-50 border-r" style={STICKY_SHADOW} />
+            <div className="flex-shrink-0 sticky left-12 z-30 bg-gray-50 border-r" style={{ width: labelWidth, minWidth: labelWidth, ...STICKY_SHADOW }} />
             {columns.map((col, ci) => {
               const current = isTodayColumn(ci)
 
@@ -992,8 +1028,8 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
               </div>
 
               <div
-                className="w-80 flex-shrink-0 sticky left-12 z-30 px-2 py-1 border-r flex items-center gap-1 min-w-0"
-                style={{ backgroundColor: stripeColor(idx), ...STICKY_SHADOW }}
+                className="flex-shrink-0 sticky left-12 z-30 px-2 py-1 border-r flex items-center gap-1 min-w-0"
+                style={{ backgroundColor: stripeColor(idx), width: labelWidth, minWidth: labelWidth, ...STICKY_SHADOW }}
               >
                 {editingStepId === step.id ? (
                   <input
@@ -1013,13 +1049,8 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
                       className={`flex-1 min-w-0 text-left text-sm text-gray-800 px-2 py-1 rounded ${canEdit ? 'hover:bg-gray-100' : 'cursor-default'}`}
                       title={canEdit ? 'Modifica nome' : step.label}
                     >
-                      <span className="block truncate">{step.label}</span>
+                      <span className="block whitespace-normal break-words leading-snug">{step.label}</span>
                     </button>
-                    {getDelayStatus(step) && (
-                      <span className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${canEdit ? 'group-hover:hidden group-focus-within:hidden' : ''} ${getDelayStatus(step).className}`}>
-                        {getDelayStatus(step).label}
-                      </span>
-                    )}
                     <div className={`${canEdit ? 'hidden group-hover:flex group-focus-within:flex' : 'hidden'} flex-shrink-0 items-center`}>
                       <button type="button" onClick={() => moveStep(step.id, 'up')} disabled={idx === 0} aria-label="Sposta su" title="Sposta su" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30">
                         <ChevronUp size={14} />
@@ -1042,12 +1073,11 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
                 {activities !== null && <MilestoneMarkers items={milestoneItems} stepId={step.id} columns={columns} granularity={granularity} cellWidth={CELL_WIDTH} today={today} onSelect={setSelectedActivityIds} />}
                 {ROW_TYPES.map(row => {
                   const interval = getDisplayInterval(step, row.id)
-                  const durationLabel = getDurationLabel(interval)
 
                   return (
                     <div
                       key={row.id}
-                      className={`flex ${row.id === 'planned' ? 'border-b' : ''}`}
+                      className={`flex flex-1 ${row.id === 'planned' ? 'border-b' : ''}`}
                     >
                       {columns.map((col, columnIndex) => {
                         const active = isColumnInInterval(col, interval)
@@ -1080,7 +1110,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
                             style={{
                               width: CELL_WIDTH,
                               minWidth: CELL_WIDTH,
-                              height: '26px',
+                              minHeight: '26px',
                               borderRightColor: active
                                 ? row.color
                                 : undefined,
@@ -1112,7 +1142,7 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
                             }}
                             title={
                               active
-                                ? `${row.label}: ${interval.start} - ${interval.end} (${durationLabel})`
+                                ? `${row.label}: ${interval.start} - ${interval.end}`
                                 : canEdit ? `${row.label}: trascina per creare` : row.label
                             }
                           >
@@ -1140,12 +1170,6 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
                                 className="absolute right-0 top-0 bottom-0 w-2.5 bg-white bg-opacity-80 rounded-r cursor-e-resize z-10"
                                 title="Trascina per modificare la data finale"
                               />
-                            )}
-
-                            {isStart && active && (
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-bold text-white whitespace-nowrap pointer-events-none z-0">
-                                {durationLabel}
-                              </span>
                             )}
 
                             {currentOperation && active && (
