@@ -751,12 +751,12 @@ export default function KaizenGantMasterPlan({ title = '', stepsLabel = 'Step ma
   const yearGroups = groupColsByYear(columns)
 
   const baseCellWidth = granularity === 'day'
-    ? 42
+    ? 30
     : granularity === 'week'
-      ? 38
+      ? 28
       : granularity === 'month'
-        ? 54
-        : 72
+        ? 32
+        : 24
 
   const FIXED_COLUMNS_WIDTH = 48 + labelWidth
   const fittedCellWidth = columns.length && gridWidth > FIXED_COLUMNS_WIDTH
