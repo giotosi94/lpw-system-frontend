@@ -158,8 +158,8 @@ export default function HomePage() {
       <div className="home-grid">
         <HomeSection section="opl" title="OPL" more={!errors.opl && <MoreLink count={shownOpl.length} limit={LIST_PREVIEW} onClick={() => setListModal('opl')} />} headerContent={
           <div className="home-tabs" role="group" aria-label="Letture OPL">
-            <button type="button" aria-pressed={true} className="lpw-tab lpw-tab-active">Da leggere ({oplDaLeggere.length})</button>
-            <button type="button" aria-haspopup="dialog" aria-expanded={showReadingHistory} onClick={() => setShowReadingHistory(true)} className="lpw-tab">Storico letture</button>
+            <button type="button" aria-pressed={true} className={`home-tab home-tab-active ${oplDaLeggere.length ? 'home-tab-pending' : ''}`}>Da leggere ({oplDaLeggere.length})</button>
+            <button type="button" aria-haspopup="dialog" aria-expanded={showReadingHistory} onClick={() => setShowReadingHistory(true)} className="home-tab">Storico letture</button>
           </div>
         }>
           {errors.opl ? <LoadError onRetry={loadData} /> : !shownOpl.length ? <Empty>Nessuna OPL da leggere.</Empty> : <FiveRowScroll label="OPL da leggere" rows={LIST_PREVIEW} rowSelector=".home-opl-row"><div>{shownOpl.map(renderOplRow)}</div></FiveRowScroll>}
@@ -263,7 +263,10 @@ const HOME_CSS = `
 .lpw-home .home-panel-pillars{grid-column:3 / span 2;grid-row:3}
 .lpw-home .home-panel-meetings{grid-column:5 / span 2;grid-row:3}
 .lpw-home .home-tabs{display:flex;flex-wrap:wrap;gap:4px}
-.lpw-home .home-tabs .lpw-tab{font-size:12px}
+.lpw-home .home-tab{background:none;border:0;border-bottom:2px solid transparent;padding:4px 8px;font-size:12px;color:#57524b;cursor:pointer;white-space:nowrap}
+.lpw-home .home-tab:hover{color:#321a0d}
+.lpw-home .home-tab-active{color:#321a0d;font-weight:600;border-bottom-color:#896c3f}
+.lpw-home .home-tab-pending{background:#fef3c7;color:#854d0e;border-radius:6px 6px 0 0;border-bottom-color:#ca8a04}
 .lpw-home .home-opl-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0;margin:4px 0;padding:7px 10px;border-left:3px solid #eab308;border-radius:6px;background:#fffbeb;color:inherit;text-decoration:none}
 .lpw-home .home-opl-row:hover{background:#fef3c7}
 .lpw-home .home-opl-code,.lpw-home .home-opl-due{flex-shrink:0;white-space:nowrap;font-size:11px;color:#6b655c}
@@ -271,7 +274,7 @@ const HOME_CSS = `
 .lpw-home .home-opl-title{flex:1 1 100px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}
 .lpw-home .home-opl-type{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lpw-home .home-report-inline{display:flex;flex-wrap:wrap;gap:8px}
-.lpw-home .home-report-inline a{display:inline-flex;align-items:center;min-height:30px;padding:4px 12px;border:1px solid #d7cbbb;border-radius:8px;background:#fff;font-size:12px;font-weight:600;color:#43382a;text-decoration:none}
+.lpw-home .home-report-inline a{display:inline-flex;align-items:center;min-height:32px;padding:4px 13px;border:1px solid #d7cbbb;border-radius:8px;background:#fff;font-size:13px;font-weight:600;color:#43382a;text-decoration:none}
 .lpw-home .home-report-inline a:hover{background:#f6f0e7;border-color:#b8a78d}
 .lpw-home .home-origin-flags{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .lpw-home .home-origin-flags label{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 10px;border:1px solid #d7cbbb;border-radius:999px;background:#fff;font-size:12px;cursor:pointer}
@@ -299,6 +302,8 @@ const HOME_CSS = `
 .lpw-home .home-cell-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#615c54}
 .lpw-home .home-col-resizer{position:absolute;top:0;right:-3px;z-index:3;width:7px;height:100%;cursor:col-resize;touch-action:none;user-select:none}
 .lpw-home .home-col-resizer:hover,.lpw-home .home-col-resizer:active{background:linear-gradient(to right,transparent 3px,rgba(113,83,40,.45) 3px,rgba(113,83,40,.45) 4px,transparent 4px)}
+.lpw-home .home-resp .text-sm{font-size:11px}
+.lpw-home .home-resp .h-7{height:22px;width:22px;font-size:10px}
 .lpw-home .home-list>*+*{border-top:1px solid #f1ece5}
 .lpw-home .home-row{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 4px;border-radius:6px;color:inherit;text-decoration:none}
 .lpw-home .home-row:hover{background:#faf8f5}
@@ -453,10 +458,13 @@ function deadlineInfo(value) {
   return { text: days === 1 ? 'Domani' : `Tra ${days} giorni`, overdue: false }
 }
 
-function statoStyle(stato, statiConfig) {
-  const item = statiConfig.find(s => String(s.label || '').trim().toLowerCase() === String(stato || '').trim().toLowerCase())
-  const color = item?.color
-  return /^#[0-9a-f]{6}$/i.test(String(color || '')) ? { backgroundColor: `${color}1f`, color, borderColor: `${color}55` } : undefined
+function statoBadgeClass(stato) {
+  const value = String(stato || '').trim().toLowerCase()
+  if (['chiuso', 'chiusa', 'completato', 'completata', 'done', 'closed', 'risolto'].includes(value)) return 'lpw-badge-ok'
+  if (['in gestione', 'in corso', 'in progress', 'in lavorazione', 'in attesa'].includes(value)) return 'lpw-badge-warn'
+  if (['aperto', 'aperta', 'nuovo', 'nuova', 'open'].includes(value)) return 'lpw-badge-info'
+  if (['annullato', 'annullata', 'bloccato', 'scaduto', 'cancelled'].includes(value)) return 'lpw-badge-danger'
+  return ''
 }
 
 function HomeActionPlanTable({ plans, statiConfig, onSelect, emptyMessage }) {
@@ -472,9 +480,9 @@ function HomeActionPlanTable({ plans, statiConfig, onSelect, emptyMessage }) {
             <tr key={ap._id} tabIndex={0} onClick={() => onSelect(ap)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(ap) } }}>
               <td><span className="home-cell-cut home-cell-code" title={ap.numero}>{ap.numero}</span></td>
               <td className="home-cell-wrap font-medium text-gray-900">{ap.titolo}</td>
-              <td className="overflow-hidden"><span className="flex min-w-0 text-xs"><UserInitials name={ap.responsabile} /></span></td>
+              <td className="overflow-hidden"><span className="home-resp flex min-w-0"><UserInitials name={ap.responsabile} /></span></td>
               <td><span className={`home-cell-cut ${due.overdue ? 'font-semibold text-red-700' : 'text-gray-600'}`} title={formatDate(ap.data_scadenza)}>{due.text}</span></td>
-              <td className="overflow-hidden"><span className="lpw-badge inline-block max-w-full truncate align-top" style={statoStyle(ap.stato, statiConfig)} title={ap.stato}>{ap.stato || '—'}</span></td>
+              <td className="overflow-hidden"><span className={`lpw-badge ${statoBadgeClass(ap.stato)} inline-block max-w-full truncate align-top`} title={ap.stato}>{ap.stato || '—'}</span></td>
             </tr>
           )
         })}
@@ -498,7 +506,7 @@ function ReportsTable({ items }) {
               </Link>
             </td>
             <td><span className="home-cell-cut text-gray-600">{item.tipo || '–'}</span></td>
-            <td className="overflow-hidden"><span className="lpw-badge inline-block max-w-full truncate align-top" title={item.stato}>{item.stato || '–'}</span></td>
+            <td className="overflow-hidden"><span className={`lpw-badge ${statoBadgeClass(item.stato)} inline-block max-w-full truncate align-top`} title={item.stato}>{item.stato || '–'}</span></td>
           </tr>
         ))}
       </tbody>
