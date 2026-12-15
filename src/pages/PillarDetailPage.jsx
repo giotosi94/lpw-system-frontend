@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { useAllConfigurations } from '../hooks/useConfigurations'
-import { ArrowLeft, User, Calendar, Users, Edit2, Plus, Trash2, ClipboardList, Link2, AlertCircle, CheckSquare, Bug, TrendingUp, Shield, Wrench, X, ChevronUp, ChevronDown, Eraser } from 'lucide-react'
+import { ArrowLeft, User, Calendar, Users, Edit2, Plus, Trash2, ClipboardList, Link2, AlertCircle, CheckSquare, Bug, TrendingUp, Shield, Wrench, X } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ActionPlanDetailPanel from '../components/ActionPlanDetailPanel'
 import ActionPlanViews from '../components/ActionPlanViews'
@@ -12,6 +12,7 @@ import ParetoChart from '../components/pillar/ParetoChart'
 import BridgeChart from '../components/pillar/BridgeChart'
 import CloseTheLoopChart from '../components/pillar/CloseTheLoopChart'
 import SkillMatrixTab from '../components/pillar/SkillMatrixTab'
+import KaizenGantMasterPlan from '../components/kaizen/KaizenGantMasterPlan'
 import StoricoAnalisiModal from '../components/pillar/StoricoAnalisiModal'
 import HoshinKpiTab from '../components/pillar/HoshinKpiTab'
 
@@ -112,7 +113,7 @@ export default function PillarDetailPage() {
       {activeTab === 'anagrafica' && <AnagraficaTab key={pillar._id} pillar={pillar} color={color} onSaved={loadAll} />}
       {activeTab === 'kpi' && pillar.kpi_management_enabled !== false && <KpiManagementTab pillar={pillar} color={color} onSaved={loadAll} />}
     {activeTab === 'hoshin' && <HoshinKpiTab pillar={pillar} focusId={searchParams.get('kpi')} />}
-      {activeTab === 'masterplan' && <MasterPlanTab pillar={pillar} color={color} onSaved={loadAll} />}
+      {activeTab === 'masterplan' && <MasterPlanTab pillar={pillar} />}
       {activeTab === 'kaizen' && <KaizenList kaizens={kaizens} pillar={pillar} />}
       {activeTab === 'action_plan' && <ActionPlanTab actionPlans={actionPlans} pillar={pillar} color={color} onReload={loadAll} />}
       {activeTab === 'skill_matrix' && <SkillMatrixTab pillar={pillar} color={color} />}
@@ -395,7 +396,7 @@ function AnagraficaTab({ pillar, color, onSaved }) {
         </div>
       )}
 
-      <MasterPlanTab pillar={pillar} color={color} onSaved={onSaved} />
+      <MasterPlanTab pillar={pillar} />
       {/* Calendario Presenze (full width) */}
       <div className="lpw-card p-6">
         <div className="flex items-center justify-between mb-3">
@@ -2242,12 +2243,6 @@ function MaturityPlaceholder({ color }) {
   )
 }
 
-const CELL_STATES = [
-  { value: 0, label: 'Vuoto', color: '' },
-  { value: 1, label: 'Pianificato', color: '#10b981' },
-  { value: 2, label: 'Completato', color: '#2563eb' },
-]
-
 function getDefaultMasterplan() {
   const currentYear = new Date().getFullYear()
   return {
@@ -2263,204 +2258,54 @@ function getDefaultMasterplan() {
   }
 }
 
-const MP_STRIPES = ['#ffffff', '#f4f1ea']
-const MP_STICKY_SHADOW = { boxShadow: '3px 0 4px -2px rgba(0, 0, 0, 0.14)' }
+function legacyMasterplanToGantt(old) {
+  const startYear = old.start_year || new Date().getFullYear()
+  const endYear = Math.max(old.end_year || startYear, startYear)
+  const quarterDate = (year, quarter) => `${year}-${String((quarter - 1) * 3 + 1).padStart(2, '0')}-01`
 
-function MasterPlanTab({ pillar, color, onSaved }) {
-  const savedMasterplan = pillar.gantt_items?.find(i => i?.type === 'masterplan')?.data
-  const [data, setData] = useState(savedMasterplan || getDefaultMasterplan())
-  const [editMode, setEditMode] = useState(false)
-  const [editingStepId, setEditingStepId] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [lastSaved, setLastSaved] = useState(null)
-  const [saveError, setSaveError] = useState('')
-  const dataRef = useRef(data)
-
-  useEffect(() => { dataRef.current = data }, [data])
-
-  async function doSave(silent = false) {
-    if (!silent) setSaving(true)
-    setSaveError('')
-    try {
-      await api.put(`/pillars/${pillar._id}`, { gantt_items: [...(pillar.gantt_items || []).filter(item => item?.type !== 'masterplan'), { type: 'masterplan', data: dataRef.current }] })
-      if (!silent) { setLastSaved(new Date()); setHasUnsavedChanges(false) }
-      return true
-    } catch (err) {
-      console.error(err)
-      setSaveError(err.response?.data?.detail || err.message || 'Salvataggio non riuscito')
-      return false
-    } finally { if (!silent) setSaving(false) }
-  }
-
-  async function finishEdit() {
-    if (hasUnsavedChanges || saveError) {
-      const ok = await doSave(false)
-      if (!ok) return
+  const steps = (old.steps || []).map(step => {
+    const planned = []
+    const completed = []
+    for (let year = startYear; year <= endYear; year++) {
+      for (let quarter = 1; quarter <= 4; quarter++) {
+        const value = old.cells?.[`${step.id}_${year}_${quarter}`] || 0
+        if (value >= 1) planned.push(quarterDate(year, quarter))
+        if (value === 2) completed.push(quarterDate(year, quarter))
+      }
     }
-    setEditingStepId(null)
-    setEditMode(false)
-  }
+    return {
+      ...step,
+      planned: { start: planned[0] || null, end: planned[planned.length - 1] || null },
+      completed: { start: completed[0] || null, end: completed[completed.length - 1] || null },
+    }
+  })
 
-  useEffect(() => {
-    if (!editMode) return undefined
-    if (JSON.stringify(data) === JSON.stringify(savedMasterplan || getDefaultMasterplan())) return undefined
-    setHasUnsavedChanges(true)
-    const timer = setTimeout(() => doSave(false), 700)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data])
+  return {
+    steps,
+    cells: {},
+    start_year: startYear,
+    end_year: endYear,
+    start_date: `${startYear}-01-01`,
+    duration_count: (endYear - startYear + 1) * 4,
+    granularity: 'quarter',
+  }
+}
 
-  function getCellValue(stepId, year, quarter) { return data.cells[`${stepId}_${year}_${quarter}`] || 0 }
-  function cycleCell(stepId, year, quarter) {
-    if (!editMode) return
-    const key = `${stepId}_${year}_${quarter}`
-    const current = data.cells[key] || 0
-    const next = (current + 1) % CELL_STATES.length
-    setData(prev => { const newCells = { ...prev.cells }; newCells[key] = next; return { ...prev, cells: newCells } })
-  }
-  function clearRow(stepId) {
-    if (!editMode) return
-    if (!confirm('Pulire tutte le celle di questa riga?')) return
-    setData(prev => { const newCells = { ...prev.cells }; Object.keys(newCells).forEach(k => { if (k.startsWith(`${stepId}_`)) delete newCells[k] }); return { ...prev, cells: newCells } })
-  }
-  function updateStepLabel(stepId, newLabel) {
-    if (!editMode) return
-    setData(prev => ({ ...prev, steps: prev.steps.map(s => s.id === stepId ? { ...s, label: newLabel } : s) }))
-  }
-  function addStep() {
-    if (!editMode) return
-    const newId = `s${Date.now()}`
-    const newNum = data.steps.length + 1
-    setData(prev => ({ ...prev, steps: [...prev.steps, { id: newId, num: newNum, label: `Step ${newNum}` }] }))
-  }
-  function removeStep(stepId) {
-    if (!editMode) return
-    if (!confirm('Eliminare questo step e tutte le sue celle?')) return
-    setData(prev => {
-      const newCells = { ...prev.cells }
-      Object.keys(newCells).forEach(k => { if (k.startsWith(`${stepId}_`)) delete newCells[k] })
-      const filteredSteps = prev.steps.filter(s => s.id !== stepId)
-      const renumbered = filteredSteps.map((s, i) => ({ ...s, num: i + 1 }))
-      return { ...prev, steps: renumbered, cells: newCells }
-    })
-  }
-  function moveStep(stepId, direction) {
-    if (!editMode) return
-    setData(prev => {
-      const idx = prev.steps.findIndex(s => s.id === stepId)
-      if (idx < 0) return prev
-      const newIdx = direction === 'up' ? idx - 1 : idx + 1
-      if (newIdx < 0 || newIdx >= prev.steps.length) return prev
-      const newSteps = [...prev.steps]
-      const tmp = newSteps[idx]; newSteps[idx] = newSteps[newIdx]; newSteps[newIdx] = tmp
-      const renumbered = newSteps.map((s, i) => ({ ...s, num: i + 1 }))
-      return { ...prev, steps: renumbered }
-    })
-  }
-  function updateYearRange(field, value) {
-    if (!editMode) return
-    const v = parseInt(value) || 0
-    if (v < 2000 || v > 2100) return
-    setData(prev => ({ ...prev, [field]: v }))
-  }
+function MasterPlanTab({ pillar }) {
+  const saved = pillar.gantt_items?.find(i => i?.type === 'masterplan')?.data
+  const [initial] = useState(() => (saved && saved.granularity ? saved : legacyMasterplanToGantt(saved || getDefaultMasterplan())))
+  const items = useRef(pillar.gantt_items || [])
 
-  const years = []
-  for (let y = data.start_year; y <= data.end_year; y++) years.push(y)
-  const quarters = ['Q1', 'Q2', 'Q3', 'Q4']
-  const stripe = idx => MP_STRIPES[idx % 2]
+  async function handleChange(data) {
+    const next = [...items.current.filter(item => item?.type !== 'masterplan'), { type: 'masterplan', data }]
+    await api.put(`/pillars/${pillar._id}`, { gantt_items: next })
+    items.current = next
+    return true
+  }
 
   return (
-    <div className="lpw-card p-4 sm:p-5 space-y-4 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="lpw-section-title flex-1 min-w-[200px]">Masterplan del pilastro</h3>
-        <div className="flex items-center gap-3 text-xs" aria-live="polite">
-          {editMode && (saving ? <span className="text-gray-500">Salvataggio...</span> : hasUnsavedChanges ? <span className="text-orange-600 font-medium">Modifiche non salvate</span> : lastSaved ? <span className="text-gray-500">Salvato alle {lastSaved.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span> : null)}
-          {editMode ? (
-            <button type="button" onClick={finishEdit} disabled={saving} className="px-4 py-1.5 border border-warm-border rounded-lg text-sm font-medium bg-white hover:bg-gray-50 disabled:opacity-50">Fine modifica</button>
-          ) : (
-            <button type="button" onClick={() => setEditMode(true)} className="bg-primary text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-primary-light">Modifica</button>
-          )}
-        </div>
-      </div>
-
-      {saveError && <p role="alert" className="text-sm text-red-700">Masterplan non salvato: {saveError}</p>}
-
-      {editMode && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label htmlFor="mp-pillar-start" className="block text-xs font-bold text-gray-600 uppercase mb-1">Anno inizio</label>
-            <input id="mp-pillar-start" type="number" min="2000" max="2100" value={data.start_year} onChange={(e) => updateYearRange('start_year', e.target.value)} className="w-28 border border-warm-border rounded-lg px-3 py-1.5 text-sm bg-white" />
-          </div>
-          <div>
-            <label htmlFor="mp-pillar-end" className="block text-xs font-bold text-gray-600 uppercase mb-1">Anno fine</label>
-            <input id="mp-pillar-end" type="number" min="2000" max="2100" value={data.end_year} onChange={(e) => updateYearRange('end_year', e.target.value)} className="w-28 border border-warm-border rounded-lg px-3 py-1.5 text-sm bg-white" />
-          </div>
-          <div className="flex items-center gap-3 text-xs text-gray-600 pb-2">
-            {CELL_STATES.map(s => (
-              <div key={s.value} className="flex items-center gap-1"><div className="w-4 h-4 border rounded" style={{ backgroundColor: s.color || 'white' }} /><span>{s.label}</span></div>
-            ))}
-          </div>
-          <button type="button" onClick={addStep} className="ml-auto bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 hover:bg-primary-light"><Plus size={16} /> Aggiungi step</button>
-        </div>
-      )}
-
-      <div className="overflow-x-auto rounded-lg border border-warm-border">
-        <div style={{ minWidth: years.length * 80 + 368 }}>
-          <div className="flex border-b border-warm-border bg-gray-100 sticky top-0 z-20">
-            <div className="w-12 flex-shrink-0 sticky left-0 z-30 bg-gray-100 px-2 py-2 text-xs font-bold text-center border-r border-warm-border"></div>
-            <div className="w-80 flex-shrink-0 sticky left-12 z-30 bg-gray-100 px-3 py-2 text-xs font-bold border-r border-warm-border" style={MP_STICKY_SHADOW}>Step del pilastro</div>
-            {years.map(year => (
-              <div key={year} className="flex-1 min-w-[80px] border-r border-warm-border last:border-r-0">
-                <div className="text-center font-bold text-xs py-1 border-b border-warm-border" style={{ backgroundColor: `${color}15`, color }}>{year}</div>
-                <div className="flex">{quarters.map(q => <div key={q} className="flex-1 text-center text-[10px] font-medium text-gray-500 py-0.5 border-r last:border-r-0">{q}</div>)}</div>
-              </div>
-            ))}
-          </div>
-          {data.steps.map((step, idx) => (
-            <div key={step.id} className="group flex border-b border-warm-border last:border-b-0" style={{ backgroundColor: stripe(idx) }}>
-              <div className="w-12 flex-shrink-0 sticky left-0 z-10 px-2 py-2 text-sm font-bold text-center border-r border-warm-border flex items-center justify-center" style={{ backgroundColor: stripe(idx), color }}>{step.num}</div>
-              <div className="w-80 flex-shrink-0 sticky left-12 z-10 px-2 py-1 border-r border-warm-border flex items-center gap-1 min-w-0" style={{ backgroundColor: stripe(idx), ...MP_STICKY_SHADOW }}>
-                {editMode && editingStepId === step.id ? (
-                  <input autoFocus value={step.label} onChange={(e) => updateStepLabel(step.id, e.target.value)} onBlur={() => setEditingStepId(null)} onKeyDown={(e) => e.key === 'Enter' && setEditingStepId(null)} aria-label="Nome step" className="w-full border rounded px-2 py-1 text-sm" />
-                ) : (
-                  <>
-                    <button type="button" onClick={() => editMode && setEditingStepId(step.id)} className={`flex-1 min-w-0 text-left text-sm text-gray-800 px-2 py-1 rounded ${editMode ? 'hover:bg-gray-100' : 'cursor-default'}`} title={editMode ? 'Modifica nome' : step.label}>
-                      <span className="block truncate">{step.label}</span>
-                    </button>
-                    {editMode && (
-                      <div className="hidden group-hover:flex group-focus-within:flex flex-shrink-0 items-center">
-                        <button type="button" onClick={() => moveStep(step.id, 'up')} disabled={idx === 0} aria-label="Sposta su" title="Sposta su" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30"><ChevronUp size={14} /></button>
-                        <button type="button" onClick={() => moveStep(step.id, 'down')} disabled={idx === data.steps.length - 1} aria-label="Sposta giù" title="Sposta giù" className="p-1 rounded text-gray-500 hover:bg-gray-200 disabled:opacity-30"><ChevronDown size={14} /></button>
-                        <button type="button" onClick={() => clearRow(step.id)} aria-label="Pulisci riga" title="Pulisci riga" className="p-1 rounded text-gray-500 hover:bg-gray-200"><Eraser size={14} /></button>
-                        <button type="button" onClick={() => removeStep(step.id)} aria-label="Elimina step" title="Elimina step" className="p-1 rounded text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-              {years.map(year => (
-                <div key={year} className="flex-1 min-w-[80px] border-r border-warm-border last:border-r-0 flex">
-                  {quarters.map((q, qIdx) => {
-                    const val = getCellValue(step.id, year, qIdx + 1)
-                    const state = CELL_STATES[val]
-                    return editMode ? (
-                      <button key={q} type="button" onClick={() => cycleCell(step.id, year, qIdx + 1)} className="flex-1 border-r last:border-r-0 hover:opacity-75 transition-opacity" style={{ backgroundColor: state.color || 'transparent', minHeight: '32px' }} title={`${year} ${q}: ${state.label}`} />
-                    ) : (
-                      <div key={q} className="flex-1 border-r last:border-r-0" style={{ backgroundColor: state.color || 'transparent', minHeight: '32px' }} title={`${year} ${q}: ${state.label}`} />
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-          ))}
-          {data.steps.length === 0 && (
-            <div className="text-center py-10 text-gray-400">
-              <p>Nessuno step.</p>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="lpw-card p-4 sm:p-6 min-w-0 overflow-hidden">
+      <KaizenGantMasterPlan key={pillar._id} title="Masterplan del pilastro" value={initial} onChange={handleChange} />
     </div>
   )
 }
