@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useState, useMemo } from 'react'
+import UserInitials from './UserInitials'
+
 
 export function isAPLocked(ap, statiConfig = []) {
   if (!ap) return false
@@ -10,11 +12,8 @@ export function isAPLocked(ap, statiConfig = []) {
   return false
 }
 
-function Avatar({ name, showName = true }) {
-  if (!name) {
-    return showName ? <span className="text-xs text-gray-400">—</span> : null
-  }
-  return showName ? <span className="text-xs truncate" title={name}>{name}</span> : null
+function Avatar({ name }) {
+  return <UserInitials name={name} />
 }
 
 export function getActionPlanOrigin(ap) {
@@ -58,7 +57,7 @@ function CollegatoBadge({ ap }) {
   const isMeeting = origin === 'dashboard'
   const text = isMeeting ? (label || code) : code
   const content = text
-    ? <span className="inline-block max-w-[16rem] truncate align-bottom bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-xs whitespace-nowrap">{text}</span>
+    ? <span className="inline-block max-w-[16rem] truncate align-bottom bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
     : <span className="text-xs text-gray-500" aria-label="Non collegato">—</span>
   return path && ap.parent_id && text
     ? <Link to={`${path}${encodeURIComponent(ap.parent_id)}`} title={label || labels[origin]} aria-label={`Apri ${labels[origin]} ${text}`} onClick={event => event.stopPropagation()} className="hover:underline">{content}</Link>
@@ -101,14 +100,14 @@ export function ActionPlanViewSwitch({ value, onChange, showCalendar = true }) {
   const options = [['list', 'Lista'], ...(showCalendar ? [['calendar', 'Calendario']] : [])]
   if (options.length < 2) return null
   return (
-    <div className="inline-flex border rounded-md overflow-hidden" role="group" aria-label="Vista">
+    <div className="inline-flex border border-warm-border rounded-lg overflow-hidden bg-surface" role="group" aria-label="Vista">
       {options.map(([id, label]) => (
         <button
           key={id}
           type="button"
           aria-pressed={value === id}
           onClick={() => onChange(id)}
-          className={`px-2.5 py-1 text-xs ${value === id ? 'bg-primary text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
+          className={`px-3 py-1.5 text-xs font-medium ${value === id ? 'bg-primary text-white' : 'bg-surface text-gray-600 hover:bg-background'}`}
         >
           {label}
         </button>
@@ -200,14 +199,14 @@ function ListView({
   onChangeStato, onChangeStepGant, unlinkLabel, showCollegato, showStepGant, compact, readOnly,
 }) {
   return (
-    <div className={`bg-white rounded-xl shadow overflow-hidden ${readOnly ? 'ap-home-readonly' : ''}`}>
+    <div className={`lpw-card overflow-hidden ${readOnly ? 'ap-home-readonly' : ''}`}>
       <table className="w-full table-fixed text-sm">
-        <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
+        <thead className="bg-background/70 border-b border-warm-border text-xs uppercase text-gray-500">
           <tr>
             <th className="px-3 py-2 text-left w-20">Numero</th>
             <th className="px-3 py-2 text-left">Titolo</th>
-            <th className="px-3 py-2 text-left w-32">Responsabile</th>
-            <th className="px-2 py-2 text-left w-20">Stato</th>
+            <th className="px-3 py-2 text-left w-28">Responsabile</th>
+            <th className="px-3 py-2 text-left w-32">Stato</th>
             <th className="px-3 py-2 text-left w-28">Scadenza</th>
             {showStepGant && <th className="px-3 py-2 text-left w-48">Step Gant</th>}
             {showCollegato && <th className="px-3 py-2 text-left w-32">Collegato a</th>}
@@ -221,7 +220,7 @@ function ListView({
             return (
               <tr
                 key={ap._id}
-                className={`group border-b hover:bg-gray-50 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
+                className={`group border-b border-warm-border last:border-b-0 hover:bg-background/60 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
                 onClick={() => onSelectAP?.(ap)}
               >
                 <td data-label="Numero" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline">{ap.numero}</td>
@@ -231,10 +230,10 @@ function ListView({
                 <td data-label="Responsabile" className="px-3 py-2">
                   <Avatar name={ap.responsabile} />
                 </td>
-                <td data-label="Stato" className="px-2 py-2">
+                <td data-label="Stato" className="px-3 py-2">
                   {(() => {
                     const statoStyle = getStatoStyle(ap.stato, statiConfig)
-                    return <span className={`inline-block text-xs px-2 py-1 rounded whitespace-nowrap ${statoStyle.className}`} style={statoStyle.style}>{ap.stato || 'Non definito'}</span>
+                    return <span className={`inline-block text-xs px-2.5 py-0.5 rounded-full whitespace-nowrap ${statoStyle.className}`} style={statoStyle.style}>{ap.stato || 'Non definito'}</span>
                   })()}
                 </td>
                 <td data-label="Scadenza" className="px-3 py-2 text-xs">
