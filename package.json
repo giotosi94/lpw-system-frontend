@@ -21,7 +21,8 @@
     "xlsx": "^0.18.5",
     "recharts": "^2.13.0",
     "konva": "^9.3.16",
-    "react-konva": "^18.2.10"
+    "react-konva": "^18.2.10",
+    "@fontsource-variable/inter": "^5.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.2",
