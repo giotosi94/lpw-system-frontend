@@ -12,6 +12,7 @@ import ParetoChart from '../components/pillar/ParetoChart'
 import BridgeChart from '../components/pillar/BridgeChart'
 import CloseTheLoopChart from '../components/pillar/CloseTheLoopChart'
 import SkillMatrixTab from '../components/pillar/SkillMatrixTab'
+import UserInitials from '../components/UserInitials'
 import KaizenGantMasterPlan from '../components/kaizen/KaizenGantMasterPlan'
 import StoricoAnalisiModal from '../components/pillar/StoricoAnalisiModal'
 import HoshinKpiTab from '../components/pillar/HoshinKpiTab'
@@ -2196,14 +2197,15 @@ function KaizenList({ kaizens, pillar }) {
   }
   return (
     <div className="lpw-card overflow-hidden">
-      <div className="px-4 py-3 border-b bg-gray-50">
-        <h3 className="font-bold">Kaizen collegati al Pillar {pillar.sigla} <span className="text-xs font-normal text-gray-500">({kaizens.length})</span></h3>
+            <div className="px-4 pt-4">
+        <h3 className="lpw-section-title">Kaizen collegati al Pillar {pillar.sigla}</h3>
       </div>
-      <table className="w-full text-sm">
-        <thead className="bg-gray-50 border-b text-xs uppercase text-gray-500">
+      <table className="w-full text-sm mt-3">
+        <thead className="bg-background/70 border-y border-warm-border text-xs uppercase text-gray-500">
           <tr>
             <th className="px-4 py-2 text-left w-24">Numero</th>
-            <th className="px-4 py-2 text-left">Titolo</th>
+                        <th className="px-4 py-2 text-left">Titolo</th>
+            <th className="px-4 py-2 text-left w-24">Autore</th>
             <th className="px-4 py-2 text-left w-32">Livello</th>
             <th className="px-4 py-2 text-left w-28">Stato</th>
             <th className="px-4 py-2 text-left w-32">Reparto</th>
@@ -2215,9 +2217,11 @@ function KaizenList({ kaizens, pillar }) {
             const livello = k.livello || (k.tipo?.includes('Major') ? 'Major' : k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
             const livelloColor = livello === 'Major' ? 'bg-purple-100 text-purple-700' : livello === 'Standard' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
             return (
-              <tr key={k._id} className="border-b hover:bg-gray-50">
+              <tr key={k._id} className="border-b border-warm-border last:border-b-0 hover:bg-background/60">
                 <td className="px-4 py-2 font-mono text-xs text-primary font-bold">{k.numero}</td>
-                <td className="px-4 py-2">{k.titolo}</td>
+                                <td className="px-4 py-2">{k.titolo}</td>
+                <td className="px-4 py-2"><UserInitials name={k.creatore_nome} /></td>
+
                 <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${livelloColor}`}>{livello}</span></td>
                 <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${k.stato === 'Aperto' ? 'bg-blue-100 text-blue-700' : k.stato === 'In Corso' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>{k.stato}</span></td>
                 <td className="px-4 py-2 text-xs text-gray-600">{k.reparto || '—'}</td>
