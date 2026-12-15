@@ -7,6 +7,8 @@ import { usePillars } from '../hooks/usePillars'
 import { useAuth } from '../context/AuthContext'
 import { usePagePermissions } from '../context/pagePermissions'
 import UserPicker from '../components/UserPicker'
+import UserInitials from '../components/UserInitials'
+
 
 const TIPOLOGIE_KAIZEN = [
   { value: 'Quick', label: 'Quick Kaizen', desc: 'Risoluzione rapida (1-3 giorni)' },
@@ -65,12 +67,12 @@ function annoCreazione(kaizen) {
 
 function GiorniBadge({ giorni, stato }) {
   if (giorni === null) return <span className="text-gray-400">—</span>
-  if (stato === 'Chiuso') return <span className="text-xs text-gray-500">Chiuso</span>
-  let colorClass = 'text-green-700 bg-green-50'
-  if (giorni > 30) colorClass = 'text-red-700 bg-red-50'
-  else if (giorni > 7) colorClass = 'text-yellow-700 bg-yellow-50'
-  const label = giorni === 0 ? 'oggi' : `${giorni} giorni`
-  return <span className={`text-xs px-2 py-0.5 rounded ${colorClass}`}>{label}</span>
+  if (stato === 'Chiuso') return <span className="lpw-badge">Chiuso</span>
+      let colorClass = 'lpw-badge-ok'
+    if (giorni > 30) colorClass = 'lpw-badge-danger'
+    else if (giorni > 7) colorClass = 'lpw-badge-warn'
+    const label = giorni === 0 ? 'oggi' : `${giorni} giorni`
+    return <span className={`lpw-badge ${colorClass}`}>{label}</span>
 }
 
 function FilterChip({ active, onClick, label }) {
@@ -82,7 +84,7 @@ function FilterChip({ active, onClick, label }) {
       className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
         active
           ? 'bg-primary text-white border-primary'
-          : 'bg-white text-gray-700 border-gray-300 hover:border-primary'
+          : 'bg-white text-gray-700 border-warm-border hover:border-primary'
       }`}
     >
       {label}
@@ -151,7 +153,7 @@ function SearchableMultiSelect({ title, field, options, filters, setFilters, dis
         title={label}
         onClick={() => setOpen(value => !value)}
         className={`w-full min-h-10 px-3 py-2 border rounded-lg bg-white text-left text-sm flex items-center justify-between gap-2 disabled:bg-gray-100 disabled:text-gray-400 ${
-          selected.length > 0 && !disabled ? 'border-primary text-gray-900' : 'border-gray-300 text-gray-600'
+          selected.length > 0 && !disabled ? 'border-primary text-gray-900' : 'border-warm-border text-gray-600'
         }`}
       >
         <span className="truncate">{label}</span>
@@ -216,7 +218,7 @@ function perditeDiCategoria(perdite, categorie, categoriaLabel) {
 
 const CHECK_COLUMN_WIDTH = 44
 const COLUMN_MAX_WIDTH = 1000
-const COLUMN_STORAGE_KEY = 'lpw_kaizen_column_widths_v2'
+const COLUMN_STORAGE_KEY = 'lpw_kaizen_column_widths_v3'
 const TABLE_COLUMNS = [
   { key: 'numero', label: '#', title: 'Numero', width: 110, min: 80 },
   { key: 'titolo', label: 'Titolo', width: 340, min: 120 },
@@ -224,7 +226,7 @@ const TABLE_COLUMNS = [
   { key: 'reparto', label: 'Reparto', width: 170, min: 80 },
   { key: 'linea', label: 'Linea', width: 130, min: 70 },
   { key: 'aperto', label: 'Aperto da', width: 110, min: 80 },
-  { key: 'creatore', label: 'Creatore', width: 170, min: 90 },
+  { key: 'creatore', label: 'Creatore', width: 96, min: 70 },
 ]
 const DEFAULT_COLUMN_WIDTHS = Object.fromEntries(TABLE_COLUMNS.map(column => [column.key, column.width]))
 const DEFAULT_TABLE_WIDTH = TABLE_COLUMNS.reduce((sum, column) => sum + column.width, CHECK_COLUMN_WIDTH)
@@ -823,11 +825,11 @@ const majorKaizens =
   return (
     <div>
       <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Kaizen List</h1>
+        <h1 className="lpw-section-title border-0 pb-0 text-xl">Kaizen List</h1>
         <div className="flex flex-wrap gap-2">
           <Link
             to="/kaizen/archivio"
-            className="border border-gray-300 bg-white text-gray-700 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gray-50"
+            className="border border-warm-border bg-surface text-gray-700 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-white"
           >
             <History size={18} /> Archivio storico
           </Link>
@@ -840,7 +842,7 @@ const majorKaizens =
         </div>
       </div>
 
-      <div className="bg-white p-3 rounded-lg shadow-sm mb-4">
+      <div className="lpw-card p-3 mb-4">
         <div className="flex flex-wrap gap-2 items-center">
           <div className="relative flex-1 min-w-[200px]">
             <Search size={16} className="absolute left-3 top-2.5 text-gray-400" />
@@ -849,7 +851,7 @@ const majorKaizens =
               placeholder="Cerca per titolo o numero..."
               value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-              className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+              className="w-full pl-9 pr-3 py-2 border border-warm-border rounded-lg text-sm bg-white"
             />
           </div>
           <button
@@ -859,7 +861,7 @@ const majorKaizens =
             className={`px-4 py-2 rounded-lg text-sm flex items-center gap-2 border transition-colors ${
               showFilters || activeFiltersCount > 0
                 ? 'bg-primary text-white border-primary'
-                : 'bg-white border-gray-300 hover:border-primary text-gray-700'
+                : 'bg-white border-warm-border hover:border-primary text-gray-700'
             }`}
           >
             <Filter size={16} />
@@ -875,7 +877,7 @@ const majorKaizens =
             <button
               type="button"
               onClick={resetFilters}
-              className="px-3 py-2 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-100"
+              className="px-3 py-2 rounded-lg text-sm border border-warm-border text-gray-700 hover:bg-background"
             >
               Cancella filtri
             </button>
@@ -946,14 +948,14 @@ const majorKaizens =
       )}
 
       {/* TABELLA */}
-      <div ref={tableWrapRef} className="bg-white rounded-xl shadow overflow-x-auto">
+      <div ref={tableWrapRef} className="lpw-card overflow-x-auto">
         <table className="text-sm" style={{ tableLayout: 'fixed', width: tableWidth }}>
           <colgroup>
             <col style={{ width: CHECK_COLUMN_WIDTH }} />
             {TABLE_COLUMNS.map(column => <col key={column.key} style={{ width: columnWidths[column.key] }} />)}
           </colgroup>
-          <thead className="bg-gray-50">
-            <tr className="text-left text-gray-500">
+          <thead className="bg-background/70">
+            <tr className="text-left text-gray-500 border-b border-warm-border">
               <th className="px-3 py-4">
                 <input
                   type="checkbox"
@@ -987,7 +989,7 @@ const majorKaizens =
             {filtered.map((k) => {
               const giorni = giorniDaApertura(k.data_apertura)
               return (
-                <tr key={k._id} className={`border-t hover:bg-gray-50 ${selected.has(k._id) ? 'bg-blue-50' : ''}`}>
+                <tr key={k._id} className={`border-t border-warm-border hover:bg-background/60 ${selected.has(k._id) ? 'bg-amber-50' : ''}`}>
                   <td className="px-3 py-4">
                     <input
                       type="checkbox"
@@ -1014,19 +1016,19 @@ const majorKaizens =
                     <span title={k.titolo} className="break-words" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.titolo}</span>
                   </td>
                   <td className="px-3 py-4 overflow-hidden">
-                    <span className={`inline-block max-w-full truncate align-middle px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
-                      k.stato === 'Aperto' ? 'bg-blue-100 text-blue-700' :
-                      k.stato === 'In Corso' ? 'bg-yellow-100 text-yellow-700' :
-                      k.stato === 'Chiuso' ? 'bg-gray-200 text-gray-700' :
-                      'bg-green-100 text-green-700'
-                    }`}>{k.stato}</span>
+                    <span className={`lpw-badge inline-block max-w-full truncate align-middle whitespace-nowrap ${
+                        k.stato === 'Aperto' ? 'lpw-badge-info' :
+                        k.stato === 'In Corso' ? 'lpw-badge-warn' :
+                        k.stato === 'Chiuso' ? '' :
+                        'lpw-badge-ok'
+                      }`}>{k.stato}</span>
                   </td>
                   <td className="px-3 py-4 text-xs truncate" title={k.reparto || ''}>{k.reparto || '—'}</td>
                   <td className="px-3 py-4 text-xs truncate" title={k.linea || ''}>{k.linea || '—'}</td>
                   <td className="px-3 py-4 whitespace-nowrap overflow-hidden">
                     <GiorniBadge giorni={giorni} stato={k.stato} />
                   </td>
-                  <td className="px-3 py-4 text-xs text-gray-700 truncate" title={k.creatore_nome || ''}>{k.creatore_nome || '—'}</td>
+                  <td className="px-3 py-4"><UserInitials name={k.creatore_nome} /></td>
                 </tr>
               )
             })}
