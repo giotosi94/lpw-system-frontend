@@ -42,8 +42,8 @@ export default function MpInfoPanel({ pillar }) {
     finally { lock.current = false; setBusy(false) }
   }
   const visible = items.filter(item => !filter || item.status === filter)
-  return <section className="bg-white rounded-xl border p-4 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold">MP Info</h3><p className="text-sm text-gray-500">Apprendimenti dai progetti da considerare sulle future macchine.</p></div><button type="button" disabled={loading} onClick={load} className="border rounded px-3 py-2 text-sm">Aggiorna</button></div>
+  return <section className="lpw-card p-4 space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="lpw-section-title flex-1">MP Info</h3><button type="button" disabled={loading} onClick={load} className="border rounded px-3 py-2 text-sm">Aggiorna</button></div>
     {!pillar.mp_info_enabled && <p className="text-sm text-amber-800">Nuovi invii disabilitati nei Settings. Lo storico rimane consultabile.</p>}
     <label className="block text-sm">Stato<select className="border rounded px-3 py-2 ml-2" value={filter} onChange={event => setFilter(event.target.value)}><option value="">Tutti</option>{states.map(value => <option key={value}>{value}</option>)}</select></label>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
