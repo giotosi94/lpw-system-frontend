@@ -341,9 +341,9 @@ function useCarlStati(plans) {
 
 function StepCard({ title, subtitle, children }) {
   return (
-    <section className="bg-white rounded-xl shadow p-4 sm:p-6 space-y-4 min-w-0">
+    <section className="lpw-card p-4 sm:p-6 space-y-4 min-w-0">
       <div>
-        <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold">{title}</h3>
+        <h3 className="lpw-section-title">{title}</h3>
       </div>
       {children}
     </section>
@@ -399,7 +399,7 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   }))
 
   return (
-    <StepCard title="2 · DEPLOYMENT DELLE PERDITE">
+    <StepCard title="2 · Deployment delle perdite">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label className={label} htmlFor="std-periodo-dal">Periodo da</label>
@@ -664,7 +664,7 @@ function ObiettiviStep({ kaizen, setKaizen, locked }) {
   }
 
   return (
-    <StepCard title="4 · OBIETTIVI DEL PROGETTO">
+    <StepCard title="4 · Obiettivi del progetto">
       {righe.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
           Nessun obiettivo.
@@ -745,7 +745,7 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="3 · GEMBA">
+      <StepCard title="3 · Gemba">
         <div>
           <label className={label} htmlFor="std-gemba-scopo">Scopo del Gemba</label>
           <textarea id="std-gemba-scopo" value={piano.purpose || ''} onChange={event => setPiano({ purpose: event.target.value })} rows={2} className={input} />
@@ -770,7 +770,7 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
         <ImageUpload images={dati.immagini || []} onChange={immagini => set({ immagini })} label="" maxImages={20} showCount={false} />
       </StepCard>
 
-      <StepCard title="RIPRISTINO DELLE CONDIZIONI DI BASE">
+      <StepCard title="Ripristino delle condizioni di base">
         <RipristinoActionPlans kaizen={kaizen} kaizenId={kaizenId} carl={carl} locked={locked} />
       </StepCard>
     </div>
@@ -1010,7 +1010,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
 
   if (perdite.length === 0) {
     return (
-      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)">
+      <StepCard title="6 · Analisi delle cause (RCA)">
         <Empty>Nessuna analisi.</Empty>
         {!locked && (
           <button type="button" onClick={aggiungiPerdita} className="flex items-center gap-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light">
@@ -1028,7 +1028,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="6 · ANALISI DELLE CAUSE (RCA)">
+      <StepCard title="6 · Analisi delle cause (RCA)">
         <div className="flex flex-wrap items-center gap-2">
           <PerditaTabs perdite={perdite} active={current.id} onSelect={setActive} />
           {!locked && (
@@ -1058,7 +1058,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         onChange={value => setAnalisi({ definizione: value })}
       />
 
-      <StepCard title="ISHIKAWA">
+      <StepCard title="Ishikawa">
         <IshikawaDiagram
           key={`ish-${current.id}-${version}`}
           effetto={effetto}
@@ -1067,7 +1067,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         />
       </StepCard>
 
-      <StepCard title="5 PERCHÉ E CAUSE RADICE">
+      <StepCard title="5 perché e cause radice">
         <FiveWhysFlowChart
           effetto={effetto}
           rami={rami}
@@ -1079,7 +1079,7 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         />
       </StepCard>
 
-      <StepCard title="CONTROMISURE">
+      <StepCard title="Contromisure">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-gray-600">{loading ? 'Caricamento...' : `${pianiPerdita.length} Action Plan per questa perdita`}</p>
           {!locked && (
@@ -1245,14 +1245,14 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
 
   if (rows.length === 0) {
     return (
-      <StepCard title="7 · RISULTATI E BENEFICI">
+      <StepCard title="7 · Risultati e benefici">
         <Empty>Aggiungi le righe negli Obiettivi.</Empty>
       </StepCard>
     )
   }
 
   return (
-    <StepCard title="7 · RISULTATI E BENEFICI">
+    <StepCard title="7 · Risultati e benefici">
       {stainRows.length > 0 && (
         <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
           <p className="text-sm font-medium">Dati automatici da STAIN</p>
@@ -1441,7 +1441,7 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="8 · STANDARDIZZAZIONE">
+      <StepCard title="8 · Standardizzazione">
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
         {standards.length > 0 && (
           <div className="hidden lg:grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_2rem] gap-4 px-3 text-xs font-bold uppercase text-gray-600">
@@ -1559,7 +1559,7 @@ function EspansioneStep({ kaizen, setKaizen, locked, persist }) {
 
   return (
     <div className="space-y-6">
-      <StepCard title="9 · ESPANSIONE ORIZZONTALE">
+      <StepCard title="9 · Espansione orizzontale">
         {righe.length === 0 ? <Empty>Nessuna linea destinataria.</Empty> : (
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm min-w-[860px]">
@@ -1697,7 +1697,7 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
   const duplicato = draft && items.some(item => item.standard_id === draft.standard_id && item.pillar_id === draft.pillar_id)
 
   return (
-    <StepCard title="MP INFO · FACOLTATIVE">
+    <StepCard title="MP Info · facoltative">
       <div className="flex flex-wrap items-center gap-2">
         {!locked && (
           <button
