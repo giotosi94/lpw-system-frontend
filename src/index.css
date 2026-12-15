@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #2D1B12;
   background-color: #F5F0E6;
   font-synthesis: none;
@@ -69,4 +69,41 @@ textarea:focus {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #A9791C;
+}
+
+@layer components {
+  .lpw-section-title {
+    @apply flex items-center gap-2 pb-2.5 border-b border-warm-border text-[15px] font-bold text-primary;
+  }
+  .lpw-section-title::before {
+    content: '';
+    @apply w-1 h-[18px] rounded-sm bg-gold flex-shrink-0;
+  }
+
+  .lpw-card {
+    @apply bg-surface border border-warm-border rounded-xl shadow-warm-sm;
+  }
+
+  .lpw-tab {
+    @apply whitespace-nowrap px-3 py-2.5 text-sm text-white/70 border-b-[3px] border-transparent transition-colors hover:text-white;
+  }
+  .lpw-tab-active {
+    @apply text-white font-semibold border-gold;
+  }
+
+  .lpw-badge {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-stone-100 text-stone-700;
+  }
+  .lpw-badge-ok {
+    @apply bg-green-100 text-green-800;
+  }
+  .lpw-badge-warn {
+    @apply bg-amber-100 text-amber-800;
+  }
+  .lpw-badge-info {
+    @apply bg-blue-100 text-blue-800;
+  }
+  .lpw-badge-danger {
+    @apply bg-red-100 text-red-700;
+  }
 }
