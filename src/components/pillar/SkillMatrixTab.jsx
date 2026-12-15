@@ -221,14 +221,16 @@ export default function SkillMatrixTab({ pillar, color }) {
                 <option value={selectedYear}>{selectedYear} (nuovo)</option>
               )}
             </select>
-            <button
-              onClick={createNewYear}
-              className="text-xs px-3 py-1.5 border-2 rounded-lg hover:bg-gray-50"
-              style={{ borderColor: color, color }}
-            >
-              <Plus size={12} className="inline mr-1" /> Nuovo anno
-            </button>
-            {availableYears.length > 1 && (
+            {editMode && (
+              <button
+                onClick={createNewYear}
+                className="text-xs px-3 py-1.5 border-2 rounded-lg hover:bg-gray-50"
+                style={{ borderColor: color, color }}
+              >
+                <Plus size={12} className="inline mr-1" /> Nuovo anno
+              </button>
+            )}
+            {editMode && availableYears.length > 1 && (
               <button
                 onClick={() => {
                   const prev = availableYears.find(y => y.anno < selectedYear)
@@ -247,13 +249,15 @@ export default function SkillMatrixTab({ pillar, color }) {
             {saving && <span>Salvataggio...</span>}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowConfigCompetenze(true)}
-              className="px-3 py-1.5 rounded-lg text-sm text-white flex items-center gap-2 hover:opacity-90"
-              style={{ backgroundColor: color }}
-            >
-              <SettingsIcon size={14} /> Configura Competenze
-            </button>
+            {editMode && (
+              <button
+                onClick={() => setShowConfigCompetenze(true)}
+                className="px-3 py-1.5 rounded-lg text-sm text-white flex items-center gap-2 hover:opacity-90"
+                style={{ backgroundColor: color }}
+              >
+                <SettingsIcon size={14} /> Configura Competenze
+              </button>
+            )}
             {editMode ? (
               <button type="button" onClick={() => setEditMode(false)} disabled={saving} className="px-4 py-1.5 border border-warm-border rounded-lg text-sm font-medium bg-white hover:bg-gray-50 disabled:opacity-50">
                 Fine modifica
@@ -269,7 +273,7 @@ export default function SkillMatrixTab({ pillar, color }) {
 
       {competenze.length === 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-4 text-sm text-yellow-800">
-          <strong>Nessuna competenza configurata.</strong> Clicca "Configura Competenze".
+          <strong>Nessuna competenza configurata.</strong>{editMode && ' Clicca "Configura Competenze".'}
         </div>
       )}
 
