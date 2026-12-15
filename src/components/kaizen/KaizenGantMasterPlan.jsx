@@ -20,6 +20,7 @@ const GRANULARITIES = [
   { id: 'quarter', label: 'Trimestre' },
 ]
 
+const MAX_DURATION = { day: 366, week: 104, month: 60, quarter: 40 }
 
 function getDefaultGantData() {
   const currentYear = new Date().getFullYear()
@@ -59,6 +60,7 @@ function getWeekNumber(date) {
 
 function buildColumns(granularity, startDateValue, durationCount) {
   const cols = []
+
   const monthLabels = [
     'Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu',
     'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'
@@ -128,10 +130,12 @@ function buildColumns(granularity, startDateValue, durationCount) {
 // Raggruppa le colonne per anno (per il sub-header)
 function groupColsByYear(columns) {
   const groups = {}
+
   columns.forEach(c => {
     if (!groups[c.group]) groups[c.group] = 0
     groups[c.group]++
   })
+
   return Object.entries(groups).map(([year, count]) => ({ year, count }))
 }
 
@@ -159,14 +163,19 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
   const [gridWidth, setGridWidth] = useState(0)
   const saveQueued = useRef(false)
   const dataRef = useRef(data)
+
   useLayoutEffect(() => {
     const element = gridScrollRef.current
     if (!element) return undefined
+
     const measure = () => setGridWidth(element.clientWidth)
     measure()
+
     if (typeof ResizeObserver !== 'function') return undefined
+
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+
     return () => observer.disconnect()
   }, [])
 
@@ -266,319 +275,322 @@ export default function KaizenGantMasterPlan({ title = '', lockable = true, canM
       return { ...prev, cells: newCells }
     })
   }
+
   function getStepInterval(step, rowType) {
-  const interval = step?.[rowType]
+    const interval = step?.[rowType]
 
-  if (interval?.start && interval?.end) {
-    return interval
-  }
-
-  const activeColumns = columns.filter(col =>
-    getCellValue(step.id, rowType, col.year, col.period)
-  )
-
-  if (activeColumns.length === 0) {
-    return {
-      start: null,
-      end: null,
-    }
-  }
-
-  return {
-    start: activeColumns[0].fullDate,
-    end: activeColumns[activeColumns.length - 1].fullDate,
-  }
-}
-
-function updateStepInterval(stepId, rowType, start, end) {
-  setData(prev => ({
-    ...prev,
-    steps: prev.steps.map(step => {
-      if (step.id !== stepId) return step
-
-      const updatedStep = { ...step }
-
-      Reflect.set(updatedStep, rowType, {
-        start,
-        end,
-      })
-
-      return updatedStep
-    }),
-  }))
-}
-
-function clearStepInterval(stepId, rowType) {
-  updateStepInterval(stepId, rowType, null, null)
-}
-
-function findColumnIndexByDate(date) {
-  if (!date) return -1
-
-  const exactIndex = columns.findIndex(column => column.fullDate === date)
-
-  if (exactIndex >= 0) {
-    return exactIndex
-  }
-
-  return columns.findIndex((column, index) => {
-    const nextColumn = columns[index + 1]
-
-    if (!nextColumn) {
-      return date >= column.fullDate
+    if (interval?.start && interval?.end) {
+      return interval
     }
 
-    return date >= column.fullDate && date < nextColumn.fullDate
-  })
-}
+    const activeColumns = columns.filter(col =>
+      getCellValue(step.id, rowType, col.year, col.period)
+    )
 
-function startDrag(step, rowType, columnIndex, event) {
-  event.preventDefault()
-  if (!canEdit) return
-
-  const interval = getStepInterval(step, rowType)
-  const startIndex = findColumnIndexByDate(interval.start)
-  const endIndex = findColumnIndexByDate(interval.end)
-  const hasInterval = startIndex >= 0 && endIndex >= 0
-
-  const mode =
-    hasInterval &&
-    columnIndex >= startIndex &&
-    columnIndex <= endIndex
-      ? 'move'
-      : 'create'
-
-  setDragState({
-    stepId: step.id,
-    rowType,
-    mode,
-    anchorIndex: columnIndex,
-    currentIndex: columnIndex,
-    originalStartIndex: hasInterval ? startIndex : columnIndex,
-    originalEndIndex: hasInterval ? endIndex : columnIndex,
-  })
-}
-
-function startResize(step, rowType, mode, event) {
-  event.preventDefault()
-  event.stopPropagation()
-  if (!canEdit) return
-
-  const interval = getStepInterval(step, rowType)
-  const startIndex = findColumnIndexByDate(interval.start)
-  const endIndex = findColumnIndexByDate(interval.end)
-
-  if (startIndex < 0 || endIndex < 0) return
-
-  setDragState({
-    stepId: step.id,
-    rowType,
-    mode,
-    anchorIndex: mode === 'resize-start' ? startIndex : endIndex,
-    currentIndex: mode === 'resize-start' ? startIndex : endIndex,
-    originalStartIndex: startIndex,
-    originalEndIndex: endIndex,
-  })
-}
-  
-function updateDrag(stepId, rowType, columnIndex) {
-  setDragState(prev => {
-    if (!prev) return prev
-    if (prev.stepId !== stepId) return prev
-    if (prev.rowType !== rowType) return prev
-
-    return {
-      ...prev,
-      currentIndex: columnIndex,
-    }
-  })
-}
-
-function getDragIndexes(state) {
-  if (!state) {
-    return {
-      startIndex: -1,
-      endIndex: -1,
-    }
-  }
-
-  if (state.mode === 'create') {
-    return {
-      startIndex: Math.min(state.anchorIndex, state.currentIndex),
-      endIndex: Math.max(state.anchorIndex, state.currentIndex),
-    }
-  }
-
-  if (state.mode === 'resize-start') {
-    return {
-      startIndex: Math.min(state.currentIndex, state.originalEndIndex),
-      endIndex: state.originalEndIndex,
-    }
-  }
-
-  if (state.mode === 'resize-end') {
-    return {
-      startIndex: state.originalStartIndex,
-      endIndex: Math.max(state.currentIndex, state.originalStartIndex),
-    }
-  }
-
-  const offset = state.currentIndex - state.anchorIndex
-  const originalLength = state.originalEndIndex - state.originalStartIndex
-
-  let startIndex = state.originalStartIndex + offset
-  let endIndex = startIndex + originalLength
-
-  if (startIndex < 0) {
-    startIndex = 0
-    endIndex = originalLength
-  }
-
-  if (endIndex >= columns.length) {
-    endIndex = columns.length - 1
-    startIndex = Math.max(0, endIndex - originalLength)
-  }
-
-  return {
-    startIndex,
-    endIndex,
-  }
-}
-
-function finishDrag() {
-  setDragState(currentDrag => {
-    if (!currentDrag) return null
-
-    const indexes = getDragIndexes(currentDrag)
-    const firstColumn = columns[indexes.startIndex]
-    const lastColumn = columns[indexes.endIndex]
-
-    if (firstColumn && lastColumn) {
-      updateStepInterval(
-        currentDrag.stepId,
-        currentDrag.rowType,
-        firstColumn.fullDate,
-        lastColumn.fullDate
-      )
-    }
-
-    return null
-  })
-}
-
-function getDisplayInterval(step, rowType) {
-  if (
-    dragState &&
-    dragState.stepId === step.id &&
-    dragState.rowType === rowType
-  ) {
-    const indexes = getDragIndexes(dragState)
-
-    return {
-      start: columns[indexes.startIndex]?.fullDate || null,
-      end: columns[indexes.endIndex]?.fullDate || null,
-    }
-  }
-
-  return getStepInterval(step, rowType)
-}
-
-function isColumnInInterval(column, interval) {
-  if (!interval?.start || !interval?.end) return false
-
-  return (
-    column.fullDate >= interval.start &&
-    column.fullDate <= interval.end
-  )
-}
-
-function isTodayColumn(columnIndex) {
-  const column = columns[columnIndex]
-  const nextColumn = columns[columnIndex + 1]
-
-  if (!column) return false
-
-  if (!nextColumn) {
-    return today >= column.fullDate
-  }
-
-  return today >= column.fullDate && today < nextColumn.fullDate
-}
-
-function getDelayStatus(step) {
-  const planned = getStepInterval(step, 'planned')
-  const completed = getStepInterval(step, 'completed')
-
-  if (!planned?.end) return null
-
-  if (completed?.end) {
-    if (completed.end > planned.end) {
+    if (activeColumns.length === 0) {
       return {
-        label: 'Completato in ritardo',
-        className: 'bg-orange-100 text-orange-700',
+        start: null,
+        end: null,
       }
     }
 
     return {
-      label: 'Completato nei tempi',
-      className: 'bg-green-100 text-green-700',
+      start: activeColumns[0].fullDate,
+      end: activeColumns[activeColumns.length - 1].fullDate,
     }
   }
 
-  if (today > planned.end) {
+  function updateStepInterval(stepId, rowType, start, end) {
+    setData(prev => ({
+      ...prev,
+      steps: prev.steps.map(step => {
+        if (step.id !== stepId) return step
+
+        const updatedStep = { ...step }
+
+        Reflect.set(updatedStep, rowType, {
+          start,
+          end,
+        })
+
+        return updatedStep
+      }),
+    }))
+  }
+
+  function clearStepInterval(stepId, rowType) {
+    updateStepInterval(stepId, rowType, null, null)
+  }
+
+  function findColumnIndexByDate(date) {
+    if (!date) return -1
+
+    const exactIndex = columns.findIndex(column => column.fullDate === date)
+
+    if (exactIndex >= 0) {
+      return exactIndex
+    }
+
+    return columns.findIndex((column, index) => {
+      const nextColumn = columns[index + 1]
+
+      if (!nextColumn) {
+        return date >= column.fullDate
+      }
+
+      return date >= column.fullDate && date < nextColumn.fullDate
+    })
+  }
+
+  function startDrag(step, rowType, columnIndex, event) {
+    event.preventDefault()
+    if (!canEdit) return
+
+    const interval = getStepInterval(step, rowType)
+    const startIndex = findColumnIndexByDate(interval.start)
+    const endIndex = findColumnIndexByDate(interval.end)
+    const hasInterval = startIndex >= 0 && endIndex >= 0
+
+    const mode =
+      hasInterval &&
+      columnIndex >= startIndex &&
+      columnIndex <= endIndex
+        ? 'move'
+        : 'create'
+
+    setDragState({
+      stepId: step.id,
+      rowType,
+      mode,
+      anchorIndex: columnIndex,
+      currentIndex: columnIndex,
+      originalStartIndex: hasInterval ? startIndex : columnIndex,
+      originalEndIndex: hasInterval ? endIndex : columnIndex,
+    })
+  }
+
+  function startResize(step, rowType, mode, event) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!canEdit) return
+
+    const interval = getStepInterval(step, rowType)
+    const startIndex = findColumnIndexByDate(interval.start)
+    const endIndex = findColumnIndexByDate(interval.end)
+
+    if (startIndex < 0 || endIndex < 0) return
+
+    setDragState({
+      stepId: step.id,
+      rowType,
+      mode,
+      anchorIndex: mode === 'resize-start' ? startIndex : endIndex,
+      currentIndex: mode === 'resize-start' ? startIndex : endIndex,
+      originalStartIndex: startIndex,
+      originalEndIndex: endIndex,
+    })
+  }
+
+  function updateDrag(stepId, rowType, columnIndex) {
+    setDragState(prev => {
+      if (!prev) return prev
+      if (prev.stepId !== stepId) return prev
+      if (prev.rowType !== rowType) return prev
+
+      return {
+        ...prev,
+        currentIndex: columnIndex,
+      }
+    })
+  }
+
+  function getDragIndexes(state) {
+    if (!state) {
+      return {
+        startIndex: -1,
+        endIndex: -1,
+      }
+    }
+
+    if (state.mode === 'create') {
+      return {
+        startIndex: Math.min(state.anchorIndex, state.currentIndex),
+        endIndex: Math.max(state.anchorIndex, state.currentIndex),
+      }
+    }
+
+    if (state.mode === 'resize-start') {
+      return {
+        startIndex: Math.min(state.currentIndex, state.originalEndIndex),
+        endIndex: state.originalEndIndex,
+      }
+    }
+
+    if (state.mode === 'resize-end') {
+      return {
+        startIndex: state.originalStartIndex,
+        endIndex: Math.max(state.currentIndex, state.originalStartIndex),
+      }
+    }
+
+    const offset = state.currentIndex - state.anchorIndex
+    const originalLength = state.originalEndIndex - state.originalStartIndex
+
+    let startIndex = state.originalStartIndex + offset
+    let endIndex = startIndex + originalLength
+
+    if (startIndex < 0) {
+      startIndex = 0
+      endIndex = originalLength
+    }
+
+    if (endIndex >= columns.length) {
+      endIndex = columns.length - 1
+      startIndex = Math.max(0, endIndex - originalLength)
+    }
+
     return {
-      label: 'In ritardo',
-      className: 'bg-red-100 text-red-700',
+      startIndex,
+      endIndex,
     }
   }
 
-  return {
-    label: 'In corso',
-    className: 'bg-blue-100 text-blue-700',
+  function finishDrag() {
+    setDragState(currentDrag => {
+      if (!currentDrag) return null
+
+      const indexes = getDragIndexes(currentDrag)
+      const firstColumn = columns[indexes.startIndex]
+      const lastColumn = columns[indexes.endIndex]
+
+      if (firstColumn && lastColumn) {
+        updateStepInterval(
+          currentDrag.stepId,
+          currentDrag.rowType,
+          firstColumn.fullDate,
+          lastColumn.fullDate
+        )
+      }
+
+      return null
+    })
   }
-}  
-  
-function getDurationLabel(interval) {
-  if (!interval?.start || !interval?.end) return ''
 
-  const start = new Date(`${interval.start}T12:00:00`)
-  const end = new Date(`${interval.end}T12:00:00`)
-  const days = Math.round((end - start) / 86400000) + 1
+  function getDisplayInterval(step, rowType) {
+    if (
+      dragState &&
+      dragState.stepId === step.id &&
+      dragState.rowType === rowType
+    ) {
+      const indexes = getDragIndexes(dragState)
 
-  if (granularity === 'day') {
-    return `${days} giorni`
+      return {
+        start: columns[indexes.startIndex]?.fullDate || null,
+        end: columns[indexes.endIndex]?.fullDate || null,
+      }
+    }
+
+    return getStepInterval(step, rowType)
   }
 
-  if (granularity === 'week') {
-    const weeks = Math.max(1, Math.round(days / 7))
-    return `${weeks} settimane`
+  function isColumnInInterval(column, interval) {
+    if (!interval?.start || !interval?.end) return false
+
+    return (
+      column.fullDate >= interval.start &&
+      column.fullDate <= interval.end
+    )
   }
 
-  if (granularity === 'month') {
-    const months = Math.max(
+  function isTodayColumn(columnIndex) {
+    const column = columns[columnIndex]
+    const nextColumn = columns[columnIndex + 1]
+
+    if (!column) return false
+
+    if (!nextColumn) {
+      return today >= column.fullDate
+    }
+
+    return today >= column.fullDate && today < nextColumn.fullDate
+  }
+
+  function getDelayStatus(step) {
+    const planned = getStepInterval(step, 'planned')
+    const completed = getStepInterval(step, 'completed')
+
+    if (!planned?.end) return null
+
+    if (completed?.end) {
+      if (completed.end > planned.end) {
+        return {
+          label: 'Completato in ritardo',
+          className: 'bg-orange-100 text-orange-700',
+        }
+      }
+
+      return {
+        label: 'Completato nei tempi',
+        className: 'bg-green-100 text-green-700',
+      }
+    }
+
+    if (today > planned.end) {
+      return {
+        label: 'In ritardo',
+        className: 'bg-red-100 text-red-700',
+      }
+    }
+
+    return {
+      label: 'In corso',
+      className: 'bg-blue-100 text-blue-700',
+    }
+  }
+
+  function getDurationLabel(interval) {
+    if (!interval?.start || !interval?.end) return ''
+
+    const start = new Date(`${interval.start}T12:00:00`)
+    const end = new Date(`${interval.end}T12:00:00`)
+
+    const days = Math.round((end - start) / 86400000) + 1
+
+    if (granularity === 'day') {
+      return `${days} giorni`
+    }
+
+    if (granularity === 'week') {
+      const weeks = Math.max(1, Math.round(days / 7))
+      return `${weeks} settimane`
+    }
+
+    if (granularity === 'month') {
+      const months = Math.max(
+        1,
+        ((end.getFullYear() - start.getFullYear()) * 12)
+          + end.getMonth()
+          - start.getMonth()
+          + 1
+      )
+
+      return `${months} mesi`
+    }
+
+    const quarters = Math.max(
       1,
-      ((end.getFullYear() - start.getFullYear()) * 12)
-        + end.getMonth()
-        - start.getMonth()
-        + 1
+      Math.round(
+        (
+          ((end.getFullYear() - start.getFullYear()) * 12)
+          + end.getMonth()
+          - start.getMonth()
+        ) / 3
+      ) + 1
     )
 
-    return `${months} mesi`
+    return `${quarters} trimestri`
   }
 
-  const quarters = Math.max(
-    1,
-    Math.round(
-      (
-        ((end.getFullYear() - start.getFullYear()) * 12)
-        + end.getMonth()
-        - start.getMonth()
-      ) / 3
-    ) + 1
-  )
-
-  return `${quarters} trimestri`
-}
   function clearRow(stepId) {
     if (!canEdit) return
     if (!confirm('Pulire pianificato e completato di questa attività?')) return
@@ -613,6 +625,7 @@ function getDurationLabel(interval) {
       }
     })
   }
+
   function updateStepLabel(stepId, newLabel) {
     if (!canEdit) return
     setData(prev => ({
@@ -620,31 +633,33 @@ function getDurationLabel(interval) {
       steps: prev.steps.map(s => s.id === stepId ? { ...s, label: newLabel } : s),
     }))
   }
-  function addStep() {
-  if (!canEdit) return
-  const newId = `s${Date.now()}`
-  const newNum = data.steps.length + 1
 
-  setData(prev => ({
-    ...prev,
-    steps: [
-      ...prev.steps,
-      {
-        id: newId,
-        num: newNum,
-        label: `Step ${newNum}`,
-        planned: {
-          start: null,
-          end: null,
+  function addStep() {
+    if (!canEdit) return
+    const newId = `s${Date.now()}`
+    const newNum = data.steps.length + 1
+
+    setData(prev => ({
+      ...prev,
+      steps: [
+        ...prev.steps,
+        {
+          id: newId,
+          num: newNum,
+          label: `Step ${newNum}`,
+          planned: {
+            start: null,
+            end: null,
+          },
+          completed: {
+            start: null,
+            end: null,
+          },
         },
-        completed: {
-          start: null,
-          end: null,
-        },
-      },
-    ],
-  }))
-}
+      ],
+    }))
+  }
+
   function removeStep(stepId) {
     if (!canEdit) return
     if (!confirm('Eliminare questo step e tutte le sue celle?')) return
@@ -658,6 +673,7 @@ function getDurationLabel(interval) {
       return { ...prev, steps: renumbered, cells: newCells }
     })
   }
+
   function moveStep(stepId, direction) {
     if (!canEdit) return
     setData(prev => {
@@ -673,13 +689,16 @@ function getDurationLabel(interval) {
       return { ...prev, steps: renumbered }
     })
   }
+
   function updateYearRange(field, value) {
     const v = parseInt(value) || 0
     if (v < 2000 || v > 2100) return
     setData(prev => ({ ...prev, [field]: v }))
   }
+
   function setGranularity(g) {
     if (!canEdit) return
+
     const defaultDuration = g === 'day'
       ? 30
       : g === 'week'
@@ -714,13 +733,7 @@ function getDurationLabel(interval) {
 
     if (isNaN(parsed) || parsed < 1) return
 
-    const maximum = granularity === 'day'
-      ? 366
-      : granularity === 'week'
-        ? 104
-        : granularity === 'month'
-          ? 60
-          : 20
+    const maximum = MAX_DURATION[granularity] || 60
 
     setData(prev => ({
       ...prev,
@@ -730,6 +743,7 @@ function getDurationLabel(interval) {
 
   const granularity = data.granularity || 'month'
   const startDate = data.start_date || `${data.start_year || new Date().getFullYear()}-01-01`
+
   const durationCount = data.duration_count || (
     granularity === 'day'
       ? 30
@@ -767,6 +781,7 @@ function getDurationLabel(interval) {
   const withoutDate = milestoneItems.filter(item => !item.due)
   const withoutPhase = milestoneItems.filter(item => !item.stepId || !rowIds.has(item.stepId))
   const outside = milestoneItems.filter(item => item.due && columnForDate(item.due, columns, granularity) < 0)
+
   const updateDeadline = (id, date) => {
     if (!canEdit) return
     setData(current => ({ ...current, activity_deadlines: { ...(current.activity_deadlines || {}), [id]: date } }))
@@ -855,7 +870,7 @@ function getDurationLabel(interval) {
             id="mp-duration"
             type="number"
             min="1"
-            max={granularity === 'day' ? 366 : granularity === 'week' ? 104 : granularity === 'month' ? 60 : 20}
+            max={MAX_DURATION[granularity] || 60}
             value={durationDraft ?? String(durationCount)}
             onChange={(e) => setDurationCount(e.target.value)}
             onBlur={() => setDurationDraft(null)}
@@ -873,6 +888,7 @@ function getDurationLabel(interval) {
           </button>
         )}
       </div>
+
       {saveError && <p role="alert" className="text-sm text-red-700">Master Plan non salvato: {saveError}. Premi Salva ora per riprovare.</p>}
       {activities !== null && activitiesError && <p role="alert" className="text-xs text-red-700">{activitiesError}</p>}
       {selectedActivityIds !== null && <ActivityInspector items={milestoneItems.filter(item => selectedActivityIds.includes(item.id))} onClose={() => setSelectedActivityIds(null)} onOpenPhase={onOpenActivityPhase} onDeadlineChange={updateDeadline} />}
@@ -953,7 +969,6 @@ function getDurationLabel(interval) {
                   }}
                 >
                   {col.label}
-
                   {current && (
                     <span className="absolute -top-1 left-0 w-2 h-2 bg-red-500 rotate-45 -translate-x-1" />
                   )}
@@ -1081,7 +1096,7 @@ function getDurationLabel(interval) {
                               borderBottomRightRadius: isEnd
                                 ? '6px'
                                 : '0',
-                                                            cursor: !canEdit
+                              cursor: !canEdit
                                 ? 'default'
                                 : active
                                   ? 'grab'
