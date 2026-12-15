@@ -1,4 +1,3 @@
-cd /workspace/lpw/frontend && cat > src/components/UserInitials.jsx <<'EOF'
 export function getDisplayName(name) {
   let text = String(name || '').trim().replace(/\s+/g, ' ')
   const comma = text.indexOf(',')
@@ -40,4 +39,3 @@ export default function UserInitials({ name, showName = true }) {
     </span>
   )
 }
-EOF
