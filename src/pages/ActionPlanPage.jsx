@@ -176,9 +176,9 @@ export default function ActionPlanPage() {
   return (
     <div className="space-y-4">
       
-      <h1 className="text-2xl font-bold">Piani d'azione</h1>
+      <h1 className="lpw-section-title border-0 pb-0 text-xl">Piani d'azione</h1>
 
-      <div className="bg-white p-4 rounded-xl shadow-sm space-y-4">
+      <div className="lpw-card p-4 space-y-4">
         <div className="flex flex-wrap gap-3 items-center">
           <div className="relative flex-1 min-w-[200px]">
             <Search size={16} className="absolute left-3 top-2.5 text-gray-400" />
@@ -187,13 +187,13 @@ export default function ActionPlanPage() {
               placeholder="Cerca titolo, numero, tag, descrizione..."
               value={filters.search}
               onChange={event => setFilters({ ...filters, search: event.target.value })}
-              className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm"
+              className="w-full pl-9 pr-3 py-2 border border-warm-border rounded-lg text-sm bg-white"
             />
           </div>
           <button
             type="button"
             onClick={() => setShowFilters(value => !value)}
-            className={`px-3 py-2 rounded-lg text-sm border flex items-center gap-2 ${showFilters || activeFiltersCount > 0 ? 'border-primary text-primary bg-primary/5' : 'border-gray-300 text-gray-600 hover:bg-gray-100'}`}
+            className={`px-3 py-2 rounded-lg text-sm border flex items-center gap-2 ${showFilters || activeFiltersCount > 0 ? 'border-primary text-primary bg-primary/5' : 'border-warm-border text-gray-600 hover:bg-background'}`}
           >
             <Filter size={16} />
             Filtri
@@ -206,7 +206,7 @@ export default function ActionPlanPage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="px-3 py-2 rounded-lg text-sm border border-gray-300 text-gray-600 hover:bg-gray-100 flex items-center gap-1"
+              className="px-3 py-2 rounded-lg text-sm border border-warm-border text-gray-600 hover:bg-background flex items-center gap-1"
             >
               <X size={15} /> Azzera filtri
             </button>
@@ -290,9 +290,9 @@ export default function ActionPlanPage() {
       </div>
       
       {loading ? (
-        <div className="bg-white rounded-lg shadow-sm p-12 text-center text-gray-400">Caricamento...</div>
+        <div className="lpw-card p-12 text-center text-gray-400">Caricamento...</div>
       ) : plans.length === 0 ? (
-        <div className="bg-white rounded-lg shadow-sm p-12 text-center text-gray-400">
+        <div className="lpw-card p-12 text-center text-gray-400">
           <p>Nessun Action Plan trovato</p>
 
         </div>
@@ -411,7 +411,7 @@ function SearchableMultiSelect({
         type="button"
         disabled={disabled}
         onClick={() => setOpen(value => !value)}
-        className="w-full min-h-10 px-3 py-2 border rounded-lg bg-white text-left text-sm flex items-center justify-between gap-2 disabled:bg-gray-100 disabled:text-gray-400"
+        className="w-full min-h-10 px-3 py-2 border border-warm-border rounded-lg bg-white text-left text-sm flex items-center justify-between gap-2 disabled:bg-gray-100 disabled:text-gray-400"
       >
         <span className="truncate">
           {disabled
@@ -487,7 +487,7 @@ function SearchableMultiSelect({
 
 function FilterChip({ active, onClick, label, variant = 'primary' }) {
   const styles = {
-    primary: active ? 'bg-primary text-white border-primary' : 'bg-white text-gray-700 border-gray-200 hover:border-primary',
+    primary: active ? 'bg-primary text-white border-primary' : 'bg-white text-gray-700 border-warm-border hover:border-primary',
     danger: active ? 'bg-red-600 text-white border-red-600' : 'bg-white text-gray-700 border-gray-200 hover:border-red-400',
   }
   return (
