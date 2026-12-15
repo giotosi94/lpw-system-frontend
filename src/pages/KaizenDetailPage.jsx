@@ -500,7 +500,7 @@ const [reparti, setReparti] = useState([])
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl px-0 sm:px-2">
-      <header className="mb-4 overflow-hidden rounded-lg bg-primary text-white shadow-sm">
+      <header className="mb-4 overflow-hidden rounded-xl bg-primary text-white shadow-warm">
         <div className="p-3 sm:p-4">
         <button
           onClick={() => navigate(fromDashboard ? `/dashboard/${fromDashboard}` : '/kaizen')}
@@ -512,7 +512,7 @@ const [reparti, setReparti] = useState([])
         </button>
         <div className="flex flex-wrap justify-between items-start gap-3">
           <div className="min-w-0">
-            <p className="text-xs text-white/70">{[kaizen.numero, livelloAttuale, kaizen.stato].filter(Boolean).join(' · ')}</p>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-white/70"><span>{[kaizen.numero, livelloAttuale].filter(Boolean).join(' · ')}</span>{kaizen.stato && <span className={`lpw-badge ${{ 'Aperto': 'lpw-badge-ok', 'In Corso': 'lpw-badge-warn', 'Cancelled': 'lpw-badge-danger' }[kaizen.stato] ?? ''}`}>{kaizen.stato}</span>}</p>
             <h1 className="mt-1 break-words text-xl font-semibold text-white">{kaizen.titolo || 'Kaizen'}</h1>
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
@@ -554,14 +554,14 @@ const [reparti, setReparti] = useState([])
         </div>
         </div>
         {tabs.length > 1 && (
-        <nav aria-label="Sezioni del Kaizen" className="flex flex-wrap gap-2 border-t border-white/15 bg-primary px-3 py-3 sm:px-4">
+        <nav aria-label="Sezioni del Kaizen" className="flex flex-wrap gap-x-1 border-t border-white/15 bg-primary px-2 sm:px-3">
           {tabs.map(tab => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
               aria-current={activeTab === tab.id ? 'page' : undefined}
-              className={`max-w-full rounded-lg border px-3 py-1.5 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${activeTab === tab.id ? 'border-gold bg-gold text-white' : 'border-white/25 bg-white/10 text-white hover:bg-white/20'}`}
+              className={`lpw-tab max-w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white ${activeTab === tab.id ? 'lpw-tab-active' : ''}`}
             >
               {tab.label}
             </button>
@@ -652,7 +652,7 @@ const [reparti, setReparti] = useState([])
       )}
 
       {/* Wrapper che disabilita tutti i campi quando isLocked */}
-      <fieldset disabled={isLocked} className={`min-w-0 rounded-lg border border-gray-200 bg-white p-3 sm:p-5 ${isLocked ? 'opacity-90 pointer-events-none' : ''}`}>
+      <fieldset disabled={isLocked} className={`min-w-0 ${isStandard ? '' : 'rounded-lg border border-gray-200 bg-white p-3 sm:p-5'} ${isLocked ? 'opacity-90 pointer-events-none' : ''}`}>
 
       {livelloAttuale === 'Progetto' ? (
         <ProgettoView
@@ -716,8 +716,8 @@ const [reparti, setReparti] = useState([])
           )}
           <fieldset disabled={ambitoBloccato} className="space-y-6 min-w-0">
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">AMBITO DEL PROGETTO</h3>
+          <div className="lpw-card p-6">
+            <h3 className="lpw-section-title mb-4">Ambito del progetto</h3>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Reparto</label>
@@ -851,8 +851,8 @@ const [reparti, setReparti] = useState([])
             </div>
           </div>
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">TEAM KAIZEN</h3>
+          <div className="lpw-card p-6">
+            <h3 className="lpw-section-title mb-4">Team Kaizen</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Team Leader</label>
@@ -886,7 +886,7 @@ const [reparti, setReparti] = useState([])
       )}
 
       {activeTab === 'dati' && (
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="lpw-card p-6">
           <KaizenProjectData
             kaizen={kaizen}
             reparti={reparti}
@@ -901,8 +901,8 @@ locked={isLocked}
 
       {activeTab === 'loss' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-2">LOSS DEPLOYMENT - PARETO DELLE PERDITE</h3>
+          <div className="lpw-card p-6">
+            <h3 className="lpw-section-title mb-4">Loss Deployment - Pareto delle perdite</h3>
             <p className="text-xs text-gray-500 text-center mb-4">Step 2 - Stratifica le perdite e identifica il 20% di cause che genera l'80% dell'impatto</p>
             <LossPareto
               value={kaizen.loss_pareto?.items || []}
@@ -919,7 +919,7 @@ locked={isLocked}
       )}
 
             {activeTab === 'masterplan' && (
-        <div className="w-full max-w-full min-w-0 bg-white rounded-xl shadow p-6 overflow-hidden">
+        <div className="w-full max-w-full min-w-0 lpw-card p-6 overflow-hidden">
           <div className="w-full max-w-full min-w-0 overflow-hidden">
             <KaizenGantMasterPlan
               title="Master Plan"
@@ -937,9 +937,9 @@ locked={isLocked}
           {/* PASSO 1 — Definizione del problema */}
                       <ProblemDefinition value={kaizen.passo1_definizione || {}} onChange={value => setKaizen(current => ({ ...current, passo1_definizione: value }))} />
           <GembaObiettiviTab kaizen={kaizen} setKaizen={setKaizen} updateField={updateField} quick />
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">
-              PASSO 3 - CAUSE PROBABILI (Ishikawa)
+          <div className="lpw-card p-6">
+            <h3 className="lpw-section-title mb-4">
+              Passo 3 - Cause probabili (Ishikawa)
             </h3>
             <IshikawaDiagram
               effetto={kaizen.passo2_cause_probabili?.effetto || ''}
@@ -957,9 +957,9 @@ locked={isLocked}
             />
           </div>
 
-          <div className="bg-white rounded-xl shadow p-6">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">
-              PASSO 4 - 5 PERCHÉ (Catene Root Cause)
+          <div className="lpw-card p-6">
+            <h3 className="lpw-section-title mb-4">
+              Passo 4 - 5 Perché (catene Root Cause)
             </h3>
             <FiveWhysFlowChart
               effetto={kaizen.passo2_cause_probabili?.effetto || ''}
@@ -981,8 +981,8 @@ locked={isLocked}
             />
           </div>
 
-          <div className="w-full max-w-full min-w-0 bg-white rounded-xl shadow p-6 overflow-hidden">
-            <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">PASSO 5 - PIANO AZIONI</h3>
+          <div className="w-full max-w-full min-w-0 lpw-card p-6 overflow-hidden">
+            <h3 className="lpw-section-title mb-4">Passo 5 - Piano azioni</h3>
 
             <KaizenAzioniList
               kaizen={kaizen}
@@ -994,8 +994,8 @@ locked={isLocked}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-            <div className="bg-white rounded-xl shadow p-6">
-              <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">PASSO 6 - VALUTAZIONE DELL’EFFICACIA</h3>
+            <div className="lpw-card p-6">
+              <h3 className="lpw-section-title mb-4">Passo 6 - Valutazione dell’efficacia</h3>
               {livelloAttuale !== 'Quick' && (
                 <div className="mb-4 space-y-3">
                   <div className="grid grid-cols-3 gap-2 text-center">
@@ -1043,8 +1043,8 @@ locked={isLocked}
               </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow p-6">
-              <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">PASSO 7 - STANDARDIZZAZIONE E REPLICA</h3>
+            <div className="lpw-card p-6">
+              <h3 className="lpw-section-title mb-4">Passo 7 - Standardizzazione e replica</h3>
               {livelloAttuale !== 'Quick' && (
                 <div className="mb-4 space-y-2">
                   {[
@@ -1135,7 +1135,7 @@ locked={isLocked}
 
 {activeTab === 'lavagna' && (
   <div className="space-y-6">
-    <div className="bg-white rounded-xl shadow p-6">
+    <div className="lpw-card p-6">
       <h3 className="font-bold text-lg text-gray-800 mb-3">
         Lavagna di progetto
       </h3>
@@ -1151,7 +1151,7 @@ locked={isLocked}
       />
     </div>
 
-    <div className="bg-white rounded-xl shadow p-6">
+    <div className="lpw-card p-6">
       <ImageUpload
         images={kaizen.lavagna_immagini || []}
         onChange={(lavagna_immagini) => setKaizen(prev => ({
@@ -1163,7 +1163,7 @@ locked={isLocked}
       />
     </div>
 
-    <div className="bg-white rounded-xl shadow p-6">
+    <div className="lpw-card p-6">
       <DocumentUpload
         documents={kaizen.lavagna_documenti || []}
         onChange={(lavagna_documenti) => setKaizen(prev => ({
@@ -1176,7 +1176,7 @@ locked={isLocked}
 )}
 
       {activeTab === 'feed' && (livelloAttuale !== 'Quick' || isAdmin) && (
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="lpw-card p-6">
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
               <h3 className="font-bold text-lg text-gray-800">
@@ -1586,7 +1586,7 @@ function updateRootCauseStatus(rami, nodeId, stato) {
 // ──────────────────────────────────────────────────────────
 function PlaceholderTab({ title, subtitle, steps, features, phase, target }) {
   return (
-    <div className="bg-white rounded-xl shadow p-8">
+    <div className="lpw-card p-8">
       <div className="text-center mb-6">
         <h2 className="text-2xl font-bold mb-1">{title}</h2>
         <p className="text-sm text-gray-500">{subtitle}</p>
@@ -1842,7 +1842,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl shadow p-4">
+      <div className="lpw-card p-4">
         <div className="flex justify-between items-center gap-3">
           <div>
             <h3 className="font-bold text-lg">
@@ -2062,9 +2062,9 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
       )}
       
       {loading ? (
-        <div className="bg-white rounded-xl shadow p-8 text-center text-gray-400">Caricamento...</div>
+        <div className="lpw-card p-8 text-center text-gray-400">Caricamento...</div>
       ) : figli.length === 0 ? (
-        isProgetto ? null : <div className="bg-white rounded-xl shadow p-12 text-center">
+        isProgetto ? null : <div className="lpw-card p-12 text-center">
           <h3 className="text-lg font-semibold mb-1">Nessun {nomeFiglio} ancora</h3>
           <p className="text-sm text-gray-500 mb-4">
             {`Un ${kaizenLivello} Kaizen può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.`}
@@ -2084,7 +2084,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
             const risultato = child.risultati?.attuale
 
             return (
-              <div key={child._id} className="bg-white rounded-xl shadow border-l-4 border-green-500 hover:shadow-md transition-shadow">
+              <div key={child._id} className="lpw-card border-l-4 border-green-500 hover:shadow-md transition-shadow">
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
@@ -2348,7 +2348,7 @@ function StandardElementsTab({ kaizen }) {
   const manualSave = async () => { await doSave(false) }
 
   return (
-    <div className="bg-white rounded-xl shadow overflow-hidden">
+    <div className="lpw-card overflow-hidden">
       <div className="p-4 border-b space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-bold">8 Standard Elements</h3>
@@ -2486,7 +2486,7 @@ function CountermeasureLadderTab({ kaizen }) {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow p-6 space-y-4">
+    <div className="lpw-card p-6 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-xl font-bold mb-1">Scala delle contromisure</h3>
@@ -2644,9 +2644,9 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, lock
   return (
     <div className="space-y-6">
 
-      <div className="bg-white rounded-xl shadow p-6">
-        <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">
-  {quick ? 'PASSO 2 - GEMBA E VERIFICA DEL PROCESSO' : 'GEMBA WALK'}
+      <div className="lpw-card p-6">
+        <h3 className="lpw-section-title mb-4">
+  {quick ? 'Passo 2 - Gemba e verifica del processo' : 'Gemba walk'}
 </h3>
 
         {!quick && (
@@ -2766,9 +2766,9 @@ function GembaObiettiviTab({ kaizen, setKaizen, updateField, quick = false, lock
       </div>
 
       {!quick && (
-      <div className="bg-white rounded-xl shadow p-6">
-        <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">
-  OBIETTIVI DEL PROGETTO
+      <div className="lpw-card p-6">
+        <h3 className="lpw-section-title mb-4">
+  Obiettivi del progetto
 </h3>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
@@ -2928,7 +2928,7 @@ team_audit: { ...prev.team_audit, weekly: (prev.team_audit?.weekly || []).filter
 const weekData = (w) => weekly.find(x => x.week === w)
 return (
 <div className="space-y-4">
-<div className="bg-white rounded-xl shadow p-6">
+<div className="lpw-card p-6">
 <div className="flex items-start justify-between mb-4">
 <div>
 <h3 className="text-xl font-bold mb-1">Improvement Team Audit</h3>
@@ -2956,7 +2956,7 @@ return (
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow p-6">
+      <div className="lpw-card p-6">
         <div className="flex items-center justify-between mb-3">
           <div>
             <h3 className="font-bold">Traffic Light settimanale</h3>
