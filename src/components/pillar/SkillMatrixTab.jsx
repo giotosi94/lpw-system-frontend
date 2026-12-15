@@ -42,6 +42,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   const [showConfigCompetenze, setShowConfigCompetenze] = useState(false)
   const [selectedMemberId, setSelectedMemberId] = useState(null)
   const [showAddMember, setShowAddMember] = useState(false)
+  const [editMode, setEditMode] = useState(false)
 
   useEffect(() => {
     loadYears()
@@ -110,6 +111,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   }
 
   function updateCella(memberId, competenzaId, field, value) {
+    if (!editMode) return
     const key = `${memberId}_${competenzaId}`
     const currentVal = matrix.valori?.[key] || {}
     const newCell = { ...currentVal }
@@ -127,7 +129,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   }
 
   function addMember(selected) {
-    if (!selected) return
+    if (!selected || !editMode) return
     const currentMembers = matrix?.members || []
     if (currentMembers.find(m => m.user_id === selected.id)) {
       alert('Utente già presente')
@@ -139,6 +141,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   }
 
   function removeMember(userId) {
+    if (!editMode) return
     if (!confirm('Rimuovere questo utente dalla matrice?')) return
     const newMembers = (matrix?.members || []).filter(m => m.user_id !== userId)
     const newValori = { ...(matrix?.valori || {}) }
@@ -187,7 +190,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   }, [matrix, competenze])
 
   if (loading || !matrix) {
-    return <div className="bg-white rounded-xl shadow p-12 text-center text-gray-400">Caricamento skill matrix...</div>
+    return <div className="lpw-card p-12 text-center text-gray-400">Caricamento skill matrix...</div>
   }
 
   const members = matrix.members || []
@@ -201,7 +204,7 @@ export default function SkillMatrixTab({ pillar, color }) {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl shadow p-4">
+      <div className="lpw-card p-4">
         <div className="flex flex-wrap items-center gap-3 justify-between">
           <div className="flex items-center gap-3">
             <Calendar size={20} className="text-gray-600" />
@@ -240,20 +243,27 @@ export default function SkillMatrixTab({ pillar, color }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <span>{members.length} membri</span>
-            <span>·</span>
-            <span>{competenze.length} competenze</span>
-            {saving && <span className="text-blue-600 ml-2">Salvataggio...</span>}
+          <div className="flex items-center gap-2 text-xs text-gray-500" aria-live="polite">
+            {saving && <span>Salvataggio...</span>}
           </div>
-
-          <button
-            onClick={() => setShowConfigCompetenze(true)}
-            className="px-3 py-1.5 rounded-lg text-sm text-white flex items-center gap-2"
-            style={{ backgroundColor: color }}
-          >
-            <SettingsIcon size={14} /> Configura Competenze
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowConfigCompetenze(true)}
+              className="px-3 py-1.5 rounded-lg text-sm text-white flex items-center gap-2 hover:opacity-90"
+              style={{ backgroundColor: color }}
+            >
+              <SettingsIcon size={14} /> Configura Competenze
+            </button>
+            {editMode ? (
+              <button type="button" onClick={() => setEditMode(false)} disabled={saving} className="px-4 py-1.5 border border-warm-border rounded-lg text-sm font-medium bg-white hover:bg-gray-50 disabled:opacity-50">
+                Fine modifica
+              </button>
+            ) : (
+              <button type="button" onClick={() => setEditMode(true)} className="px-4 py-1.5 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-light">
+                Modifica
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -271,18 +281,23 @@ export default function SkillMatrixTab({ pillar, color }) {
 
       {members.length === 0 && competenze.length > 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-4 text-sm text-yellow-800">
-          <strong>Nessun membro nella matrice.</strong>{' '}
-          <button
-            onClick={() => setShowAddMember(true)}
-            className="underline font-medium hover:text-yellow-900"
-          >
-            Aggiungi il primo membro
-          </button>
+          <strong>Nessun membro nella matrice.</strong>
+            {editMode && (
+              <>
+                {' '}
+                <button
+                  onClick={() => setShowAddMember(true)}
+                  className="underline font-medium hover:text-yellow-900"
+                >
+                  Aggiungi il primo membro
+                </button>
+              </>
+            )}
         </div>
       )}
 
       {competenze.length > 0 && members.length > 0 && (
-        <div className="bg-white rounded-xl shadow overflow-x-auto">
+        <div className="lpw-card overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead>
               <tr>
@@ -345,12 +360,15 @@ export default function SkillMatrixTab({ pillar, color }) {
                       >
                         {m.user_name}
                       </button>
-                      <button
-                        onClick={() => removeMember(m.user_id)}
-                        className="text-red-500 hover:bg-red-50 p-1 rounded"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      {editMode && (
+                          <button
+                            onClick={() => removeMember(m.user_id)}
+                            aria-label={`Rimuovi ${m.user_name}`}
+                            className="text-red-500 hover:bg-red-50 p-1 rounded"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
                     </div>
                   </td>
                   {CATEGORIE.map(cat => (
@@ -359,9 +377,9 @@ export default function SkillMatrixTab({ pillar, color }) {
                       const cell = matrix.valori?.[key] || {}
                       return (
                         <Fragment key={key}>
-                          <LevelCell value={cell.starting} onChange={(v) => updateCella(m.user_id, comp._id, 'starting', v)} bg="bg-red-50" disabled={matrix.starting_locked} />
-                          <LevelCell value={cell.current} onChange={(v) => updateCella(m.user_id, comp._id, 'current', v)} bg="bg-amber-50" />
-                          <LevelCell value={cell.target} onChange={(v) => updateCella(m.user_id, comp._id, 'target', v)} bg="bg-emerald-50" borderR />
+                          <LevelCell value={cell.starting} onChange={(v) => updateCella(m.user_id, comp._id, 'starting', v)} bg="bg-red-50" disabled={matrix.starting_locked} readOnly={!editMode} />
+                          <LevelCell value={cell.current} onChange={(v) => updateCella(m.user_id, comp._id, 'current', v)} bg="bg-amber-50" readOnly={!editMode} />
+                          <LevelCell value={cell.target} onChange={(v) => updateCella(m.user_id, comp._id, 'target', v)} bg="bg-emerald-50" borderR readOnly={!editMode} />
                         </Fragment>
                       )
                     })
@@ -371,15 +389,17 @@ export default function SkillMatrixTab({ pillar, color }) {
             </tbody>
           </table>
 
-          <div className="p-3 border-t bg-gray-50">
-            <button
-              onClick={() => setShowAddMember(true)}
-              className="text-xs px-3 py-1.5 border-2 border-dashed rounded-lg hover:bg-white"
-              style={{ borderColor: color, color }}
-            >
-              <Plus size={12} className="inline mr-1" /> Aggiungi membro
-            </button>
-          </div>
+          {editMode && (
+              <div className="p-3 border-t bg-gray-50">
+                <button
+                  onClick={() => setShowAddMember(true)}
+                  className="text-xs px-3 py-1.5 border-2 border-dashed rounded-lg hover:bg-white"
+                  style={{ borderColor: color, color }}
+                >
+                  <Plus size={12} className="inline mr-1" /> Aggiungi membro
+                </button>
+              </div>
+            )}
         </div>
       )}
 
@@ -441,7 +461,7 @@ export default function SkillMatrixTab({ pillar, color }) {
   )
 }
 
-function LevelCell({ value, onChange, bg = '', borderR = false, disabled = false }) {
+function LevelCell({ value, onChange, bg = '', borderR = false, disabled = false, readOnly = false }) {
   const numValue = Number(value)
   const livello = LIVELLI.find(l => l.v === numValue)
   const tooltip = disabled ? "Valore ereditato dall anno precedente (non modificabile)" : ""
@@ -454,8 +474,8 @@ function LevelCell({ value, onChange, bg = '', borderR = false, disabled = false
       <select
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        className={`w-full h-full px-1 py-1 text-center text-xs font-bold border-0 bg-transparent focus:outline-none focus:ring-2 focus:ring-blue-400 ${disabled ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+        disabled={disabled || readOnly}
+          className={`w-full h-full px-1 py-1 text-center text-xs font-bold border-0 bg-transparent focus:outline-none focus:ring-2 focus:ring-blue-400 ${readOnly ? 'appearance-none cursor-default' : disabled ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
         style={{
           backgroundColor: livello?.color || 'transparent',
           color: livello?.text || '#6b7280',
