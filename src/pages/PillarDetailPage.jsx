@@ -3,10 +3,11 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { useAllConfigurations } from '../hooks/useConfigurations'
-import { ArrowLeft, User, Calendar, Users, Edit2, Plus, Trash2, ClipboardList, Link2, AlertCircle, CheckSquare, Bug, TrendingUp, Shield, Wrench, X } from 'lucide-react'
+import { ArrowLeft, User, Calendar, Users, Edit2, Plus, Trash2, ClipboardList, Link2, AlertCircle, CheckSquare, Bug, TrendingUp, Shield, Wrench, X, ChevronDown } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ActionPlanDetailPanel from '../components/ActionPlanDetailPanel'
 import ActionPlanViews from '../components/ActionPlanViews'
+import { ActionPlanStateChoices, normalizeActionPlanStates } from '../components/widgets/ActionPlanWidget'
 import PresenzeWidget from '../components/widgets/PresenzeWidget'
 import ParetoChart from '../components/pillar/ParetoChart'
 import BridgeChart from '../components/pillar/BridgeChart'
@@ -102,6 +103,7 @@ export default function PillarDetailPage() {
         </div>
         <button type="button" onClick={() => navigate('/settings')} className="rounded-lg border border-warm-border bg-surface px-3 py-2 text-sm font-medium text-gray-700 hover:bg-white">Modifica pilastro</button>
       </header>
+
       <div className="flex gap-1 border-b border-warm-border overflow-x-auto">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className={`px-4 py-2.5 text-sm whitespace-nowrap transition-colors border-b-[3px] -mb-px ${activeTab === tab.id ? 'border-gold text-primary font-semibold' : 'border-transparent text-gray-500 hover:text-primary'}`}>
@@ -113,24 +115,49 @@ export default function PillarDetailPage() {
       {activeTab === 'mp_info' && pillar.mp_info_enabled && <MpInfoPanel pillar={pillar} />}
       {activeTab === 'anagrafica' && <AnagraficaTab key={pillar._id} pillar={pillar} color={color} onSaved={loadAll} />}
       {activeTab === 'kpi' && pillar.kpi_management_enabled !== false && <KpiManagementTab pillar={pillar} color={color} onSaved={loadAll} />}
-    {activeTab === 'hoshin' && <HoshinKpiTab pillar={pillar} focusId={searchParams.get('kpi')} />}
+      {activeTab === 'hoshin' && <HoshinKpiTab pillar={pillar} focusId={searchParams.get('kpi')} />}
       {activeTab === 'masterplan' && <MasterPlanTab pillar={pillar} />}
       {activeTab === 'kaizen' && <KaizenList kaizens={kaizens} pillar={pillar} />}
-      {activeTab === 'action_plan' && <ActionPlanTab actionPlans={actionPlans} pillar={pillar} color={color} onReload={loadAll} />}
+      {activeTab === 'action_plan' && <ActionPlanTab key={pillar._id} actionPlans={actionPlans} pillar={pillar} color={color} onReload={loadAll} />}
       {activeTab === 'skill_matrix' && <SkillMatrixTab pillar={pillar} color={color} />}
       {activeTab === 'maturity' && <MaturityPlaceholder color={color} />}
     </div>
   )
 }
 
+function readPillarStates(key) {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key))
+    return Array.isArray(value) ? normalizeActionPlanStates(value) : []
+  } catch {
+    return []
+  }
+}
+
 function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
   const [showForm, setShowForm] = useState(false)
   const [editingAP, setEditingAP] = useState(null)
-  const [filterStato, setFilterStato] = useState('')
   const [selectedAP, setSelectedAP] = useState(null)
-
   const { configs } = useAllConfigurations()
   const statiConfig = configs.stato_ap || []
+  const statiKey = `lpw:pillar:action-plan:stati:${pillar._id}`
+  const [statiSelezionati, setStatiSelezionati] = useState(() => readPillarStates(statiKey))
+  const statiDialog = useRef(null)
+
+  function scegliStati(states) {
+    const value = normalizeActionPlanStates(states)
+    setStatiSelezionati(value)
+    try {
+      if (value.length) window.localStorage.setItem(statiKey, JSON.stringify(value))
+      else window.localStorage.removeItem(statiKey)
+    } catch {
+      return
+    }
+  }
+
+  function usaStatiPredefiniti() {
+    scegliStati([])
+  }
 
   const prefilledPillar = {
     parent_type: 'pillar',
@@ -205,10 +232,10 @@ function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
     }
   }
 
-  const actionPlansFiltrati = actionPlans.filter(ap => {
-    if (filterStato && ap.stato !== filterStato) return false
-    return true
-  })
+  const statiSet = new Set(statiSelezionati)
+  const actionPlansFiltrati = statiSelezionati.length
+    ? actionPlans.filter(ap => statiSet.has(String(ap.stato || '').trim()))
+    : actionPlans
 
   return (
     <div className="space-y-4">
@@ -225,30 +252,26 @@ function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
             <Plus size={16} /> Nuovo Action Plan
           </button>
         </div>
-
         <div className="flex items-center gap-2 flex-wrap">
-          <select
-            value={filterStato}
-            onChange={(e) => setFilterStato(e.target.value)}
-            className="text-sm border border-warm-border rounded-lg px-3 py-1.5 bg-white"
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => statiDialog.current?.showModal()}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-warm-border bg-white px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <option value="">Tutti gli stati</option>
-            {statiConfig.map(s => (
-              <option key={s._id} value={s.label}>{s.label}</option>
-            ))}
-          </select>
-          {filterStato && (
-            <button
-              onClick={() => setFilterStato('')}
-              className="text-xs px-2 py-1 border rounded text-gray-600 hover:bg-gray-100"
-            >
-              Reset
-            </button>
-          )}
+            Stati{statiSelezionati.length ? ` (${statiSelezionati.length})` : ''}
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <dialog ref={statiDialog} aria-label="Filtro stati Action Plan" className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-xs overflow-auto rounded-xl bg-white p-3 text-gray-900 shadow-xl backdrop:bg-black/30">
+            <ActionPlanStateChoices value={statiSelezionati} observed={actionPlans.map(ap => ap.stato)} onChange={scegliStati} />
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              {statiSelezionati.length > 0 && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={usaStatiPredefiniti}>Usa predefiniti</button>}
+              <button type="button" className="rounded bg-primary px-2 py-1 text-xs text-white" onClick={() => statiDialog.current?.close()}>Chiudi</button>
+            </div>
+          </dialog>
         </div>
       </div>
 
-      {/* ActionPlanViews riusabile */}
       <ActionPlanViews
         plans={actionPlansFiltrati}
         statiConfig={statiConfig}
@@ -275,7 +298,6 @@ function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
         }
       />
 
-      {/* Modal form */}
       {showForm && (
         <ActionPlanFormShared
           plan={editingAP}
@@ -286,7 +308,6 @@ function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
         />
       )}
 
-      {/* Pannello dettaglio */}
       {selectedAP && (
         <ActionPlanDetailPanel
           plan={selectedAP}
@@ -325,13 +346,12 @@ function AnagraficaTab({ pillar, color, onSaved }) {
   const [savingPresenze, setSavingPresenze] = useState(false)
   const [presenzeConfig, setPresenzeConfig] = useState(pillar.presenze_config || {})
 
-  // Sincronizza quando il pillar cambia (dopo reload del parent)
   useEffect(() => {
     setPresenzeConfig(pillar.presenze_config || {})
   }, [pillar.presenze_config])
 
   async function handlePresenzeChange(newConfig) {
-    setPresenzeConfig(newConfig)  // ottimistico: mantieni in UI
+    setPresenzeConfig(newConfig)
     setSavingPresenze(true)
     try {
       const res = await api.put(`/pillars/${pillar._id}`, {
@@ -348,7 +368,6 @@ function AnagraficaTab({ pillar, color, onSaved }) {
 
   return (
     <div className="space-y-4">
-      {/* Riga 1: Info + Team */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="lpw-card p-6">
           <h3 className="lpw-section-title mb-4">Informazioni Pillar</h3>
@@ -362,6 +381,7 @@ function AnagraficaTab({ pillar, color, onSaved }) {
             )}
           </div>
         </div>
+
         <div className="lpw-card p-6">
           <h3 className="lpw-section-title mb-4">Team del Pillar</h3>
           <div className="space-y-3">
@@ -389,7 +409,6 @@ function AnagraficaTab({ pillar, color, onSaved }) {
         </div>
       </div>
 
-      {/* Note (se presente, full width) */}
       {pillar.note && (
         <div className="lpw-card p-6">
           <h3 className="lpw-section-title mb-3">Note</h3>
@@ -398,7 +417,7 @@ function AnagraficaTab({ pillar, color, onSaved }) {
       )}
 
       <MasterPlanTab pillar={pillar} />
-      {/* Calendario Presenze (full width) */}
+
       <div className="lpw-card p-6">
         <div className="flex items-center justify-between mb-3">
           <h3 className="lpw-section-title flex-1">Calendario Presenze riunioni Pillar</h3>
@@ -447,6 +466,7 @@ const ACTUAL_STATUS = [
   { value: 'blocked', label: 'Blocked', color: 'bg-orange-100 text-orange-700 border-orange-300' },
   { value: 'cancelled', label: 'Cancelled', color: 'bg-red-100 text-red-700 border-red-300' },
 ]
+
 function KpiManagementTab({ pillar, color, onSaved }) {
   const [analyses, setAnalyses] = useState([])
   const [activeAnalysisId, setActiveAnalysisId] = useState(null)
@@ -457,18 +477,15 @@ function KpiManagementTab({ pillar, color, onSaved }) {
   const [lastSaved, setLastSaved] = useState(null)
   const [loadingAnalyses, setLoadingAnalyses] = useState(true)
 
-  // Modal states
   const [showNewModal, setShowNewModal] = useState(false)
   const [showHistoryModal, setShowHistoryModal] = useState(false)
   const [newLabel, setNewLabel] = useState('')
 
   const dataRef = useRef(stepsData)
   const activeIdRef = useRef(activeAnalysisId)
-
   useEffect(() => { dataRef.current = stepsData }, [stepsData])
   useEffect(() => { activeIdRef.current = activeAnalysisId }, [activeAnalysisId])
 
-  // Carica analisi all'avvio
   useEffect(() => { loadAnalyses() }, [pillar._id])
 
   async function loadAnalyses() {
@@ -477,13 +494,10 @@ function KpiManagementTab({ pillar, color, onSaved }) {
       const res = await api.get(`/pillars/${pillar._id}/analyses`)
       const list = res.data || []
       setAnalyses(list)
-
-      // Seleziona la prima attiva (o la prima in assoluto)
       const firstActive = list.find(a => a.status === 'active') || list[0]
       if (firstActive) {
         selectAnalysis(firstActive.id, list)
       } else {
-        // Nessuna analisi: crea quella default
         const newRes = await api.post(`/pillars/${pillar._id}/analyses`, {
           label: `Analisi ${new Date().getFullYear()}`,
         })
@@ -503,8 +517,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     const a = list.find(x => x.id === analysisId)
     if (!a) return
     setActiveAnalysisId(analysisId)
-
-    // Estrai i 5 step dall'analisi (con default vuoti)
     const initial = {}
     KPI_STEPS.forEach(s => {
       initial[s.id] = a[s.id] || { completato: false, note: '' }
@@ -514,7 +526,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     setLastSaved(null)
   }
 
-  // Salva i 5 step nell'analisi corrente
   async function doSave(silent = false) {
     const aid = activeIdRef.current
     if (!aid) return
@@ -530,23 +541,18 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     }
   }
 
-  // Autosave debounced
   useEffect(() => {
     if (!activeAnalysisId) return
     const original = analyses.find(a => a.id === activeAnalysisId)
     if (!original) return
-
     const originalSteps = {}
     KPI_STEPS.forEach(s => {
       originalSteps[s.id] = original[s.id] || { completato: false, note: '' }
     })
-
     if (JSON.stringify(stepsData) === JSON.stringify(originalSteps)) return
-
     setHasUnsavedChanges(true)
     const timer = setTimeout(() => doSave(false), 700)
     return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepsData])
 
   function updateStep(stepId, updates) {
@@ -556,7 +562,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     }))
   }
 
-  // Nuova analisi
   async function createNewAnalysis() {
     const label = newLabel.trim() || `Analisi ${new Date().toISOString().slice(0, 10)}`
     try {
@@ -572,7 +577,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     }
   }
 
-  // Archivia
   async function archiveCurrent() {
     if (!activeAnalysisId) return
     const current = analyses.find(a => a.id === activeAnalysisId)
@@ -580,16 +584,13 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     if (!confirm(`Archiviare "${current.label}"?\nNon potrà più essere modificata, ma resta consultabile nello Storico.`)) return
     try {
       await api.post(`/pillars/${pillar._id}/analyses/${activeAnalysisId}/archive`)
-      // Ricarica
       const res = await api.get(`/pillars/${pillar._id}/analyses`)
       const newList = res.data || []
       setAnalyses(newList)
-      // Switch sulla prima attiva o crea nuova
       const firstActive = newList.find(a => a.status === 'active')
       if (firstActive) {
         selectAnalysis(firstActive.id, newList)
       } else {
-        // Nessuna attiva: crea
         const cr = await api.post(`/pillars/${pillar._id}/analyses`, {
           label: `Analisi ${new Date().getFullYear()}`,
         })
@@ -602,7 +603,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     }
   }
 
-  // Ripristina (dalla modale storico)
   async function restoreAnalysis(id) {
     try {
       await api.post(`/pillars/${pillar._id}/analyses/${id}/restore`)
@@ -613,13 +613,11 @@ function KpiManagementTab({ pillar, color, onSaved }) {
     }
   }
 
-  // Apri (dalla modale storico)
   function openFromHistory(id) {
     setShowHistoryModal(false)
     selectAnalysis(id)
   }
 
-  // Elimina definitivamente
   async function deletePermanently(id) {
     if (!confirm('Eliminare definitivamente questa analisi? Non sarà più recuperabile.')) return
     try {
@@ -644,12 +642,10 @@ function KpiManagementTab({ pillar, color, onSaved }) {
   const isArchived = currentAnalysis?.status === 'archived'
   const activeAnalyses = analyses.filter(a => a.status === 'active')
   const archivedAnalyses = analyses.filter(a => a.status === 'archived')
-
   const completedCount = Object.values(stepsData).filter(s => s?.completato).length
 
   return (
     <div className="space-y-4">
-      {/* Selettore Analisi */}
       <div className="lpw-card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[280px]">
@@ -673,7 +669,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
               )}
             </select>
           </div>
-
           <div className="flex gap-2">
             <button
               onClick={() => { setNewLabel(''); setShowNewModal(true) }}
@@ -700,7 +695,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
           </div>
         </div>
 
-        {/* Info analisi corrente */}
         {currentAnalysis && (
           <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-4 text-xs text-gray-500">
             <span>
@@ -724,7 +718,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
         )}
       </div>
 
-      {/* Banner read-only se archiviata */}
       {isArchived && (
         <div className="bg-gray-100 border-l-4 border-gray-500 rounded-r-lg p-3 flex items-center justify-between">
           <div className="text-sm text-gray-700">
@@ -739,7 +732,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
         </div>
       )}
 
-      {/* Steps con fieldset disabled se archived */}
       <fieldset disabled={isArchived} className={isArchived ? 'opacity-75 pointer-events-none' : ''}>
         <div className="lpw-card p-6">
           <div className="flex justify-between items-start mb-4">
@@ -813,6 +805,7 @@ function KpiManagementTab({ pillar, color, onSaved }) {
                 </div>
                 <div className="text-gray-400">{isExpanded ? '▲' : '▼'}</div>
               </button>
+
               {isExpanded && (
                 <div className="px-5 pb-5 pt-2 border-t bg-gray-50">
                   <StepContent
@@ -854,7 +847,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
         })}
       </fieldset>
 
-      {/* Modal Nuova Analisi */}
       {showNewModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
@@ -902,7 +894,6 @@ function KpiManagementTab({ pillar, color, onSaved }) {
         </div>
       )}
 
-      {/* Modal Storico con cartelle */}
       {showHistoryModal && (
         <StoricoAnalisiModal
           pillar={pillar}
@@ -1028,6 +1019,7 @@ function Step1Content({ data, color, onUpdate }) {
 function Step2Content({ data, color, onUpdate, pillar }) {
   const losses = data.losses || []
   const unit = data.unit || '%'
+
   const { configs } = useAllConfigurations()
   const clustersConfig = configs.cluster_perdita || []
 
@@ -1041,18 +1033,20 @@ function Step2Content({ data, color, onUpdate, pillar }) {
       }]
     })
   }
+
   function updateLoss(id, updates) {
     onUpdate({ losses: losses.map(l => l.id === id ? { ...l, ...updates } : l) })
   }
+
   function removeLoss(id) {
     onUpdate({ losses: losses.filter(l => l.id !== id) })
   }
+
   function updateUnit(newUnit) { onUpdate({ unit: newUnit }) }
 
-  // Trova il colore del cluster automaticamente
   function getClusterColor(clusterId) {
     const cluster = clustersConfig.find(c => c._id === clusterId)
-    return cluster?.color || '#9CA3AF'  // grigio default
+    return cluster?.color || '#9CA3AF'
   }
 
   function getClusterLabel(clusterId) {
@@ -1060,12 +1054,10 @@ function Step2Content({ data, color, onUpdate, pillar }) {
     return cluster?.label || ''
   }
 
-  // Sort decrescente
   const sortedLosses = [...losses].sort((a, b) =>
     (parseFloat(b.value) || 0) - (parseFloat(a.value) || 0)
   )
 
-  // Dati per Pareto chart con colore dal cluster
   const lossesForChart = sortedLosses.map(l => ({
     id: l.id,
     label: l.label || getClusterLabel(l.cluster_id) || 'Senza nome',
@@ -1075,19 +1067,16 @@ function Step2Content({ data, color, onUpdate, pillar }) {
 
   return (
     <div className="space-y-3 mt-3">
-      {/* Spiegazione */}
       <div className="bg-blue-50 border-l-4 border-blue-400 rounded-r-lg p-3 text-sm text-blue-800">
         <strong>Cosa fare:</strong> Elenca le perdite che impattano il KPI. Associa ogni perdita a un <strong>cluster</strong> (es. Colatrice, Temperatrice). Il grafico Pareto si colora automaticamente dal cluster.
       </div>
 
-      {/* Alert se nessun cluster configurato */}
       {clustersConfig.length === 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 text-sm text-yellow-800">
           ⚠️ <strong>Nessun cluster configurato.</strong> Vai in <strong>Settings → Cluster di Perdita</strong> per crearli (es. "Colatrice", "Temperatrice", "ORM"). Solo dopo potrai associare le perdite.
         </div>
       )}
 
-      {/* Config unità di misura */}
       <div className="bg-gray-50 p-3 rounded-lg">
         <label className="block text-xs font-medium text-gray-600 uppercase mb-1">Unità di misura</label>
         <select
@@ -1123,16 +1112,12 @@ function Step2Content({ data, color, onUpdate, pillar }) {
               <div key={loss.id} className="bg-white p-3 rounded-lg border">
                 <div className="grid grid-cols-12 gap-2 items-center">
                   <div className="col-span-1 text-center font-bold text-gray-400">#{idx + 1}</div>
-
-                  {/* Nome perdita */}
                   <input
                     className="col-span-4 border rounded px-2 py-1 text-sm font-medium"
                     value={loss.label}
                     onChange={(e) => updateLoss(loss.id, { label: e.target.value })}
                     placeholder="Nome perdita"
                   />
-
-                  {/* Valore */}
                   <input
                     type="number"
                     step="0.1"
@@ -1141,10 +1126,7 @@ function Step2Content({ data, color, onUpdate, pillar }) {
                     onChange={(e) => updateLoss(loss.id, { value: e.target.value })}
                     placeholder={`Valore (${unit})`}
                   />
-
-                  {/* Cluster dropdown */}
                   <div className="col-span-4 flex items-center gap-2">
-                    {/* Indicatore colore cluster */}
                     <div
                       className="w-6 h-6 rounded border-2 flex-shrink-0"
                       style={{ backgroundColor: clusterColor, borderColor: clusterColor }}
@@ -1163,8 +1145,6 @@ function Step2Content({ data, color, onUpdate, pillar }) {
                       ))}
                     </select>
                   </div>
-
-                  {/* Bottone rimuovi */}
                   <button
                     onClick={() => removeLoss(loss.id)}
                     className="col-span-1 text-red-500 hover:bg-red-50 p-1 rounded"
@@ -1172,8 +1152,6 @@ function Step2Content({ data, color, onUpdate, pillar }) {
                     <Trash2 size={14} />
                   </button>
                 </div>
-
-                {/* Barra progress (colore del cluster) */}
                 {valueNumber > 0 && (
                   <div className="mt-2 bg-gray-200 rounded-full h-2 overflow-hidden">
                     <div
@@ -1191,7 +1169,6 @@ function Step2Content({ data, color, onUpdate, pillar }) {
         </div>
       )}
 
-      {/* PARETO CHART */}
       {lossesForChart.length > 0 && (
         <div className="mt-6">
           <ParetoChart
@@ -1210,7 +1187,6 @@ function Step2Content({ data, color, onUpdate, pillar }) {
 function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStepsData }) {
   const progetti = data.progetti || []
 
-  // Eredita Baseline/Target/Unit dallo Step 1
   const step1Data = allStepsData?.step1_kpi_definition || {}
   const kpi1 = step1Data.kpi_principale || {}
   const baselineFromStep1 = kpi1.baseline || ''
@@ -1218,7 +1194,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
   const unitFromStep1 = kpi1.unit || '%'
   const kpiLabel = kpi1.label || 'KPI'
 
-  // Cluster configurati (per colore)
   const { configs } = useAllConfigurations()
   const clustersConfig = configs.cluster_perdita || []
 
@@ -1231,7 +1206,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
     return cluster?.label || ''
   }
 
-  // Lista Kaizen + Action Plan dal DB
   const [kaizens, setKaizens] = useState([])
   const [actionPlans, setActionPlans] = useState([])
   useEffect(() => {
@@ -1245,19 +1219,14 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
         id: Date.now().toString(),
         loss_target_id: '',
         loss_target_label: '',
-        // 🆕 Tipo improvement: 'kaizen' | 'action_plan' | 'text'
         type: 'kaizen',
-        // Kaizen
         kaizen_id: '',
         kaizen_numero: '',
         kaizen_titolo: '',
-        // Action Plan
         ap_id: '',
         ap_numero: '',
         ap_titolo: '',
-        // Testo libero
         text_label: '',
-        // Comune
         gain_value: '',
         deadline: '',
         status: 'planned',
@@ -1300,7 +1269,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
   }
 
   function changeType(projectId, newType) {
-    // Reset campi degli altri tipi quando cambio tipo
     const updates = { type: newType }
     if (newType !== 'kaizen') { updates.kaizen_id = ''; updates.kaizen_numero = ''; updates.kaizen_titolo = '' }
     if (newType !== 'action_plan') { updates.ap_id = ''; updates.ap_numero = ''; updates.ap_titolo = '' }
@@ -1308,12 +1276,10 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
     updateProject(projectId, updates)
   }
 
-  // Auto-calcolo Forecast
   const baselineNum = parseFloat(baselineFromStep1) || 0
   const totalGain = progetti.reduce((sum, p) => sum + (parseFloat(p.gain_value) || 0), 0)
   const autoForecast = baselineNum + totalGain
 
-  // Helper: label leggibile del progetto
   function getProjectLabel(p) {
     if (p.type === 'kaizen') return p.kaizen_numero || p.kaizen_titolo || '(Kaizen non selezionato)'
     if (p.type === 'action_plan') return p.ap_numero || p.ap_titolo || '(AP non selezionato)'
@@ -1321,7 +1287,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
     return 'Progetto'
   }
 
-  // Dati per Bridge Chart (colore = cluster della loss)
   const improvementsForChart = progetti
     .filter(p => parseFloat(p.gain_value))
     .map(p => {
@@ -1337,7 +1302,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
 
   const step1Incomplete = !baselineFromStep1 || !targetFromStep1
 
-  // Icone e label per tipo
   const TYPES = [
     { value: 'kaizen', label: 'Kaizen', icon: '⚡', color: 'bg-blue-100 text-blue-700 border-blue-300' },
     { value: 'action_plan', label: 'Action Plan', icon: '📋', color: 'bg-green-100 text-green-700 border-green-300' },
@@ -1346,27 +1310,23 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
 
   return (
     <div className="space-y-3 mt-3">
-      {/* Spiegazione */}
       <div className="bg-blue-50 border-l-4 border-blue-400 rounded-r-lg p-3 text-sm text-blue-800">
         <strong>Cosa fare:</strong> Per ogni perdita identificata nello <strong>Step 2</strong>, collega un improvement.
         Puoi usare un <strong>Kaizen</strong>, un <strong>Action Plan</strong> o solo un <strong>testo</strong> (per idee veloci).
       </div>
 
-      {/* Alert Step 1 */}
       {step1Incomplete && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 text-sm text-yellow-800">
           ⚠️ <strong>Compila prima lo Step 1</strong> con Valore attuale e Obiettivo del KPI.
         </div>
       )}
 
-      {/* Alert Step 2 */}
       {lossesStep2.length === 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 text-sm text-yellow-800">
           ⚠️ <strong>Compila prima lo Step 2</strong> con le perdite.
         </div>
       )}
 
-      {/* Box riepilogo: Baseline / Forecast / Target */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-gray-50 border-2 border-gray-300 rounded-lg p-3">
           <label className="block text-xs font-bold uppercase text-gray-600 mb-1">
@@ -1410,7 +1370,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
         </div>
       </div>
 
-      {/* Gap Forecast vs Target */}
       {targetFromStep1 && autoForecast > 0 && (
         <div className="bg-white p-3 rounded-lg border-2 border-dashed flex items-center justify-center gap-3">
           <span className="text-sm text-gray-600">Forecast vs Target:</span>
@@ -1430,7 +1389,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
         </div>
       )}
 
-      {/* Lista progetti */}
       <div className="flex justify-between items-center mt-4">
         <h4 className="font-semibold text-sm uppercase text-gray-700">
           Improvements collegati alle perdite ({progetti.length})
@@ -1464,10 +1422,8 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                 className="bg-white p-3 rounded-lg border-l-4 border"
                 style={{ borderLeftColor: clusterColor }}
               >
-                {/* Riga 1: tipo + numero #idx */}
                 <div className="flex items-center gap-2 mb-2">
                   <span className="font-bold text-gray-400 text-sm">#{idx + 1}</span>
-                  {/* 🆕 Selettore tipo (3 bottoni) */}
                   <div className="flex gap-1">
                     {TYPES.map(t => (
                       <button
@@ -1490,9 +1446,7 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                   </button>
                 </div>
 
-                {/* Riga 2: campi del progetto */}
                 <div className="grid grid-cols-12 gap-2 items-end">
-                  {/* Loss target */}
                   <div className="col-span-3">
                     <label className="block text-[10px] font-medium text-gray-500 uppercase mb-0.5">
                       Loss target (Step 2)
@@ -1516,12 +1470,10 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                     </div>
                   </div>
 
-                  {/* Campo dinamico in base al tipo */}
                   <div className="col-span-4">
                     <label className="block text-[10px] font-medium text-gray-500 uppercase mb-0.5">
                       {type === 'kaizen' ? 'Kaizen' : type === 'action_plan' ? 'Action Plan' : 'Descrizione'}
                     </label>
-
                     {type === 'kaizen' && (
                       <>
                         <select
@@ -1547,7 +1499,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                         )}
                       </>
                     )}
-
                     {type === 'action_plan' && (
                       <>
                         <select
@@ -1573,7 +1524,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                         )}
                       </>
                     )}
-
                     {type === 'text' && (
                       <input
                         type="text"
@@ -1585,7 +1535,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                     )}
                   </div>
 
-                  {/* Gain */}
                   <div className="col-span-2">
                     <label className="block text-[10px] font-medium text-gray-500 uppercase mb-0.5">
                       Gain ({unitFromStep1})
@@ -1600,7 +1549,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
                     />
                   </div>
 
-                  {/* Deadline */}
                   <div className="col-span-3">
                     <label className="block text-[10px] font-medium text-gray-500 uppercase mb-0.5">Deadline</label>
                     <input
@@ -1617,10 +1565,8 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
         </div>
       )}
 
-      {/* BRIDGE CHART */}
       {(baselineNum > 0 || improvementsForChart.length > 0) && (
         <div className="mt-6">
-          {/* Zoom asse Y */}
           <div className="bg-white border rounded-lg p-3 mb-2 flex items-center gap-3 text-xs">
             <span className="font-medium text-gray-600">Zoom asse Y:</span>
             <label className="flex items-center gap-1">
@@ -1647,7 +1593,6 @@ function Step3Content({ data, color, onUpdate, lossesStep2 = [], pillar, allStep
             </label>
             <span className="text-gray-400 italic">(lascia vuoto per scala automatica)</span>
           </div>
-
           <BridgeChart
             baseline={{ label: kpiLabel || 'Punto di partenza', value: baselineFromStep1 }}
             improvements={improvementsForChart}
@@ -1669,11 +1614,9 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
   const step3Progetti = allStepsData?.step3_target_definition?.progetti || []
   const progettiActual = data.progetti_actual || []
 
-  // Eredita unità da Step 1
   const step1Data = allStepsData?.step1_kpi_definition || {}
   const unitFromStep1 = step1Data.kpi_principale?.unit || '%'
 
-  // Sync automatico: per ogni progetto Step 3, creo voce in Step 4 (se non c'è già)
   useEffect(() => {
     const existingStep3Ids = new Set(progettiActual.map(p => p.step3_project_id))
     const newOnes = step3Progetti
@@ -1691,7 +1634,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     }
   }, [step3Progetti.length])
 
-  // Rimuovo orfani (se elimino un progetto in Step 3, lo elimino anche da Step 4)
   useEffect(() => {
     const step3Ids = new Set(step3Progetti.map(p => p.id))
     const cleaned = progettiActual.filter(p => step3Ids.has(p.step3_project_id))
@@ -1704,12 +1646,10 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     onUpdate({ progetti_actual: progettiActual.map(p => p.id === id ? { ...p, ...updates } : p) })
   }
 
-  // Recupera dati pianificati da Step 3 per un progetto Step 4
   function getPlannedData(actualProject) {
     return step3Progetti.find(s => s.id === actualProject.step3_project_id) || null
   }
 
-  // Label leggibile del progetto (in base al tipo)
   function getProjectLabel(planned) {
     if (!planned) return '(progetto rimosso)'
     if (planned.type === 'kaizen') return planned.kaizen_numero || planned.kaizen_titolo || '(Kaizen non selezionato)'
@@ -1718,7 +1658,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     return 'Progetto'
   }
 
-  // Tipo icona
   function getTypeIcon(planned) {
     if (!planned) return '❓'
     if (planned.type === 'kaizen') return '⚡'
@@ -1727,7 +1666,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     return '•'
   }
 
-  // Status options
   const ACTUAL_STATUS = [
     { value: 'not_started', label: 'Da iniziare', color: 'bg-gray-100 text-gray-700 border-gray-300' },
     { value: 'in_progress', label: 'In Corso', color: 'bg-yellow-100 text-yellow-700 border-yellow-400' },
@@ -1736,7 +1674,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     { value: 'cancelled', label: 'Annullato', color: 'bg-red-100 text-red-700 border-red-300' },
   ]
 
-  // Summary
   const summary = {
     totale: progettiActual.length,
     da_iniziare: progettiActual.filter(p => (p.actual_status || 'not_started') === 'not_started').length,
@@ -1746,7 +1683,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     annullati: progettiActual.filter(p => p.actual_status === 'cancelled').length,
   }
 
-  // Gain totale: pianificato vs reale
   const totalGainPlanned = progettiActual.reduce((sum, p) => {
     const planned = getPlannedData(p)
     return sum + (parseFloat(planned?.gain_value) || 0)
@@ -1757,23 +1693,19 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
 
   return (
     <div className="space-y-3 mt-3">
-      {/* Spiegazione */}
       <div className="bg-blue-50 border-l-4 border-blue-400 rounded-r-lg p-3 text-sm text-blue-800">
         <strong>Cosa fare:</strong> Monitora l'avanzamento reale dei progetti pianificati nello Step 3.
         Indica lo <strong>stato</strong> e il <strong>Gain effettivo</strong> ({unitFromStep1}) per ognuno.
       </div>
 
-      {/* Alert se Step 3 vuoto */}
       {step3Progetti.length === 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 text-sm text-yellow-800">
           ⚠️ <strong>Compila prima lo Step 3</strong> con i progetti da realizzare.
         </div>
       )}
 
-      {/* Riepilogo */}
       {progettiActual.length > 0 && (
         <div className="bg-white rounded-lg border-2 p-4" style={{ borderColor: color }}>
-          {/* Counters per status */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
             <SummaryBlock label="Da iniziare" value={summary.da_iniziare} color="gray" />
             <SummaryBlock label="In corso" value={summary.in_corso} color="yellow" />
@@ -1782,7 +1714,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
             <SummaryBlock label="Annullati" value={summary.annullati} color="red" />
           </div>
 
-          {/* Gain totale */}
           <div className="grid grid-cols-3 gap-3 pt-3 border-t">
             <div className="text-center">
               <div className="text-xs text-gray-500 uppercase">Gain Pianificato</div>
@@ -1806,7 +1737,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
         </div>
       )}
 
-      {/* Lista progetti */}
       <h4 className="font-semibold text-sm uppercase text-gray-700 mt-4">
         Tracking ({progettiActual.length})
       </h4>
@@ -1834,7 +1764,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
                 className={`bg-white p-3 rounded-lg border-l-4 border ${isOrphan ? 'opacity-50' : ''}`}
                 style={{ borderLeftColor: isOrphan ? '#ef4444' : color }}
               >
-                {/* Riga 1: descrizione + status */}
                 <div className="flex items-center gap-2 mb-2">
                   <span className="font-bold text-gray-400 text-sm">#{idx + 1}</span>
                   <span className="text-xl">{typeIcon}</span>
@@ -1856,7 +1785,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
                   </span>
                 </div>
 
-                {/* Riga 2: campi tracking */}
                 <div className="grid grid-cols-12 gap-2">
                   <div className="col-span-3">
                     <label className="block text-[10px] font-medium text-gray-500 uppercase mb-0.5">
@@ -1924,7 +1852,6 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
                   </div>
                 </div>
 
-                {/* Riga 3: note breve (opzionale, NO "lezioni apprese") */}
                 <div className="mt-2">
                   <input
                     type="text"
@@ -1942,6 +1869,7 @@ function Step4Content({ data, color, onUpdate, allStepsData, pillar }) {
     </div>
   )
 }
+
 function SummaryBlock({ label, value, color = 'gray' }) {
   const colors = { gray: 'text-gray-700 bg-gray-50', indigo: 'text-indigo-700 bg-indigo-50', purple: 'text-purple-700 bg-purple-50', yellow: 'text-yellow-700 bg-yellow-50', green: 'text-green-700 bg-green-50', orange: 'text-orange-700 bg-orange-50' }
   return (
@@ -1957,14 +1885,12 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
   const step3Data = allStepsData?.step3_target_definition || {}
   const step4Data = allStepsData?.step4_implementation || {}
 
-  // Eredita tutto da Step 1
   const kpi1 = step1Data.kpi_principale || {}
   const baselineFromStep1 = kpi1.baseline || ''
   const targetFromStep1 = kpi1.target || ''
   const unitFromStep1 = kpi1.unit || '%'
   const kpiLabel = kpi1.label || 'KPI'
 
-  // Cluster per colori
   const { configs } = useAllConfigurations()
   const clustersConfig = configs.cluster_perdita || []
   function getClusterColor(clusterId) {
@@ -1972,10 +1898,8 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
     return cluster?.color || '#9CA3AF'
   }
 
-  // Loss da Step 2
   const lossesStep2 = allStepsData?.step2_pareto_analysis?.losses || []
 
-  // Improvements PLANNED dallo Step 3 (per riferimento)
   const progettiStep3 = step3Data.progetti || []
   const improvementsPlanned = progettiStep3
     .filter(p => parseFloat(p.gain_value))
@@ -1994,7 +1918,6 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
       }
     })
 
-  // Improvements REAL (Actual) dallo Step 4 — solo quelli con actual_gain_value
   const progettiStep4 = step4Data.progetti_actual || []
   const improvementsActual = progettiStep4
     .filter(p => parseFloat(p.actual_gain_value))
@@ -2014,21 +1937,17 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
       }
     })
 
-  // Calcoli auto
   const baselineNum = parseFloat(baselineFromStep1) || 0
   const targetNum = parseFloat(targetFromStep1) || 0
   const totalGainPlanned = improvementsPlanned.reduce((s, i) => s + i.value, 0)
   const forecastPlannedValue = baselineNum + totalGainPlanned
 
-  // Actual: somma di tutti i actual_gain_value (anche se non "done", basta che ci sia valore)
   const totalGainActual = improvementsActual.reduce((sum, i) => sum + i.value, 0)
   const actualValue = baselineNum + totalGainActual
 
-  // Gap
   const gapActualVsPlanned = actualValue - forecastPlannedValue
   const gapActualVsTarget = actualValue - targetNum
 
-  // Status performance
   let perfStatus = { label: 'In corso', color: 'bg-gray-100 text-gray-700', emoji: '⏳' }
   if (totalGainActual > 0) {
     if (gapActualVsTarget >= 0) {
@@ -2046,13 +1965,11 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
 
   return (
     <div className="space-y-3 mt-3">
-      {/* Spiegazione */}
       <div className="bg-blue-50 border-l-4 border-blue-400 rounded-r-lg p-3 text-sm text-blue-800">
         <strong>Cosa fare:</strong> Confronto finale tra pianificato (Step 3) e reale (Step 4).
         Il sistema calcola tutto automaticamente.
       </div>
 
-      {/* Alert */}
       {step1Incomplete && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 text-sm text-yellow-800">
           ⚠️ Compila prima <strong>Step 1</strong> (KPI).
@@ -2069,26 +1986,22 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
         </div>
       )}
 
-      {/* Riepilogo cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-gray-50 border-2 border-gray-300 rounded-lg p-3 text-center">
           <div className="text-[10px] uppercase font-bold text-gray-500 mb-1">Punto di partenza</div>
           <div className="text-2xl font-bold text-gray-700">{baselineNum.toFixed(2)}</div>
           <div className="text-xs text-gray-500">{unitFromStep1}</div>
         </div>
-
         <div className="bg-yellow-50 border-2 border-yellow-400 rounded-lg p-3 text-center">
           <div className="text-[10px] uppercase font-bold text-yellow-700 mb-1">Pianificato</div>
           <div className="text-2xl font-bold text-yellow-700">{forecastPlannedValue.toFixed(2)}</div>
           <div className="text-xs text-yellow-600">{unitFromStep1}</div>
         </div>
-
         <div className="bg-orange-50 border-2 border-orange-400 rounded-lg p-3 text-center ring-2 ring-orange-300 shadow-md">
           <div className="text-[10px] uppercase font-bold text-orange-700 mb-1">Reale (Actual)</div>
           <div className="text-2xl font-bold text-orange-700">{actualValue.toFixed(2)}</div>
           <div className="text-xs text-orange-600">{unitFromStep1}</div>
         </div>
-
         <div className="bg-emerald-50 border-2 border-emerald-400 rounded-lg p-3 text-center">
           <div className="text-[10px] uppercase font-bold text-emerald-700 mb-1">Target</div>
           <div className="text-2xl font-bold text-emerald-700">{targetNum.toFixed(2)}</div>
@@ -2096,8 +2009,6 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
         </div>
       </div>
 
-      {/* Status + gap */}
-      {/* Status + Gap (centrato, full width) */}
       <div className="bg-white p-4 rounded-lg border-2 border-dashed">
         <div className="flex flex-wrap items-center justify-center gap-6">
           <div className={`px-4 py-2 rounded-lg text-sm font-bold ${perfStatus.color} shadow-sm`}>
@@ -2118,10 +2029,8 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
         </div>
       </div>
 
-      {/* GRAFICO */}
       {baselineNum > 0 && (
         <div className="mt-4">
-          {/* Zoom asse Y */}
           <div className="bg-white border rounded-lg p-3 mb-2 flex items-center justify-center gap-3 text-xs">
             <span className="font-medium text-gray-600">Zoom asse Y:</span>
             <label className="flex items-center gap-1">
@@ -2148,7 +2057,6 @@ function Step5Content({ data, color, onUpdate, allStepsData, pillar }) {
             </label>
             <span className="text-gray-400 italic">(lascia vuoto per scala automatica)</span>
           </div>
-
           <div className="w-full">
             <BridgeChart
               baseline={{ label: kpiLabel || 'Punto di partenza', value: baselineNum }}
@@ -2185,7 +2093,91 @@ function BridgeCell({ label, value, autoValue, isOverridden, onChange, onReset, 
     </div>
   )
 }
+
+const KAIZEN_COLUMN_WIDTHS_KEY = 'lpw_pillar_kaizen_column_widths_v1'
+const KAIZEN_TITLE_MIN_WIDTH = 240
+const KAIZEN_COLUMNS = [
+  { id: 'numero', label: 'Numero', width: 110 },
+  { id: 'titolo', label: 'Titolo', width: null },
+  { id: 'autore', label: 'Autore', width: 190 },
+  { id: 'livello', label: 'Livello', width: 120 },
+  { id: 'stato', label: 'Stato', width: 120 },
+  { id: 'reparto', label: 'Reparto', width: 150 },
+  { id: 'azioni', label: 'Azioni', width: 90, align: 'right' },
+]
+
+function readKaizenColumnWidths() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(KAIZEN_COLUMN_WIDTHS_KEY))
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const widths = {}
+    KAIZEN_COLUMNS.forEach(column => {
+      const width = Number(value[column.id])
+      if (column.width && Number.isFinite(width) && width >= 60) widths[column.id] = Math.min(800, Math.round(width))
+    })
+    return widths
+  } catch {
+    return {}
+  }
+}
+
 function KaizenList({ kaizens, pillar }) {
+  const [widths, setWidths] = useState(readKaizenColumnWidths)
+  const widthsRef = useRef(widths)
+  widthsRef.current = widths
+
+  function saveWidths(value) {
+    try {
+      if (Object.keys(value).length) window.localStorage.setItem(KAIZEN_COLUMN_WIDTHS_KEY, JSON.stringify(value))
+      else window.localStorage.removeItem(KAIZEN_COLUMN_WIDTHS_KEY)
+    } catch {
+      return
+    }
+  }
+
+  function columnWidth(column) {
+    return widths[column.id] ?? column.width
+  }
+
+  function startResize(event, column) {
+    if (event.button !== undefined && event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startWidth = widthsRef.current[column.id] ?? column.width
+    const previousCursor = document.body.style.cursor
+    const previousSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    function move(moveEvent) {
+      const next = Math.min(800, Math.max(60, Math.round(startWidth + moveEvent.clientX - startX)))
+      setWidths(prev => (prev[column.id] === next ? prev : { ...prev, [column.id]: next }))
+    }
+
+    function stop() {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      document.body.style.cursor = previousCursor
+      document.body.style.userSelect = previousSelect
+      saveWidths(widthsRef.current)
+    }
+
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+
+  function resetWidth(column) {
+    setWidths(prev => {
+      const next = { ...prev }
+      delete next[column.id]
+      saveWidths(next)
+      return next
+    })
+  }
+
   if (kaizens.length === 0) {
     return (
       <div className="lpw-card p-12 text-center">
@@ -2195,42 +2187,77 @@ function KaizenList({ kaizens, pillar }) {
       </div>
     )
   }
+
+  const minTableWidth = KAIZEN_COLUMNS.reduce((sum, column) => sum + (column.width ? columnWidth(column) : KAIZEN_TITLE_MIN_WIDTH), 0)
+
   return (
     <div className="lpw-card overflow-hidden">
-            <div className="px-4 pt-4">
+      <div className="px-4 pt-4">
         <h3 className="lpw-section-title">Kaizen collegati al Pillar {pillar.sigla}</h3>
       </div>
-      <table className="w-full text-sm mt-3">
-        <thead className="bg-background/70 border-y border-warm-border text-xs uppercase text-gray-500">
-          <tr>
-            <th className="px-4 py-2 text-left w-24">Numero</th>
-                        <th className="px-4 py-2 text-left">Titolo</th>
-            <th className="px-4 py-2 text-left w-24">Autore</th>
-            <th className="px-4 py-2 text-left w-32">Livello</th>
-            <th className="px-4 py-2 text-left w-28">Stato</th>
-            <th className="px-4 py-2 text-left w-32">Reparto</th>
-            <th className="px-4 py-2 text-right w-24">Azioni</th>
-          </tr>
-        </thead>
-        <tbody>
-          {kaizens.map(k => {
-            const livello = k.livello || (k.tipo?.includes('Major') ? 'Major' : k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
-            const livelloColor = livello === 'Major' ? 'bg-purple-100 text-purple-700' : livello === 'Standard' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
-            return (
-              <tr key={k._id} className="border-b border-warm-border last:border-b-0 hover:bg-background/60">
-                <td className="px-4 py-2 font-mono text-xs text-primary font-bold">{k.numero}</td>
-                                <td className="px-4 py-2">{k.titolo}</td>
-                <td className="px-4 py-2"><UserInitials name={k.creatore_nome} /></td>
-
-                <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${livelloColor}`}>{livello}</span></td>
-                <td className="px-4 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${k.stato === 'Aperto' ? 'bg-blue-100 text-blue-700' : k.stato === 'In Corso' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'}`}>{k.stato}</span></td>
-                <td className="px-4 py-2 text-xs text-gray-600">{k.reparto || '—'}</td>
-                <td className="px-4 py-2 text-right"><Link to={`/kaizen/${k._id}`} className="text-primary hover:underline text-xs">Apri →</Link></td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full table-fixed text-sm" style={{ minWidth: `${minTableWidth}px` }}>
+          <colgroup>
+            {KAIZEN_COLUMNS.map(column => (
+              <col key={column.id} style={column.width ? { width: `${columnWidth(column)}px` } : undefined} />
+            ))}
+          </colgroup>
+          <thead className="bg-background/70 border-y border-warm-border text-xs uppercase text-gray-500">
+            <tr>
+              {KAIZEN_COLUMNS.map(column => (
+                <th key={column.id} className={`relative px-4 py-2 font-semibold ${column.align === 'right' ? 'text-right' : 'text-left'}`}>
+                  <span className="block truncate">{column.label}</span>
+                  {column.width && (
+                    <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Ridimensiona colonna ${column.label}`}
+                      title="Trascina per ridimensionare, doppio clic per ripristinare"
+                      onPointerDown={event => startResize(event, column)}
+                      onDoubleClick={() => resetWidth(column)}
+                      className="absolute right-0 top-0 z-10 h-full w-2 cursor-col-resize touch-none select-none border-r border-transparent hover:border-primary/40"
+                    />
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {kaizens.map(k => {
+              const livello = k.livello || (k.tipo?.includes('Major') ? 'Major' : k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
+              const livelloColor = livello === 'Major' ? 'bg-purple-100 text-purple-700' : livello === 'Standard' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
+              const statoColor = k.stato === 'Aperto' ? 'bg-blue-100 text-blue-700' : k.stato === 'In Corso' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'
+              return (
+                <tr key={k._id} className="border-b border-warm-border last:border-b-0 hover:bg-background/60">
+                  <td className="px-4 py-2 font-mono text-xs text-primary font-bold">
+                    <span className="block truncate" title={k.numero}>{k.numero}</span>
+                  </td>
+                  <td className="px-4 py-2">
+                    <span className="block truncate" title={k.titolo}>{k.titolo}</span>
+                  </td>
+                  <td className="px-4 py-2 overflow-hidden">
+                    <div className="flex min-w-0">
+                      <UserInitials name={k.creatore_nome} />
+                    </div>
+                  </td>
+                  <td className="px-4 py-2 overflow-hidden">
+                    <span className={`inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-xs ${livelloColor}`} title={livello}>{livello}</span>
+                  </td>
+                  <td className="px-4 py-2 overflow-hidden">
+                    <span className={`inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-xs ${statoColor}`} title={k.stato}>{k.stato}</span>
+                  </td>
+                  <td className="px-4 py-2 text-xs text-gray-600">
+                    <span className="block truncate" title={k.reparto || ''}>{k.reparto || '—'}</span>
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <Link to={`/kaizen/${k._id}`} className="text-primary hover:underline text-xs whitespace-nowrap">Apri →</Link>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -2270,7 +2297,6 @@ function getDefaultMasterplan() {
 
 function normalizeMasterplan(saved) {
   if (!saved) return getDefaultMasterplan()
-
   if (saved.granularity) {
     const startYear = saved.start_year || Number(String(saved.start_date || '').slice(0, 4)) || new Date().getFullYear() - 1
     return {
@@ -2281,11 +2307,9 @@ function normalizeMasterplan(saved) {
       duration_count: saved.granularity === 'quarter' && saved.duration_count ? saved.duration_count : 28,
     }
   }
-
   const startYear = saved.start_year || new Date().getFullYear() - 1
   const endYear = Math.max(saved.end_year || startYear, startYear)
   const quarterStart = (year, quarter) => `${year}-${String((quarter - 1) * 3 + 1).padStart(2, '0')}-01`
-
   const steps = (saved.steps || []).map(step => {
     const planned = []
     const completed = []
@@ -2304,7 +2328,6 @@ function normalizeMasterplan(saved) {
       completed: { start: completed[0] || null, end: completed[completed.length - 1] || null },
     }
   })
-
   return {
     steps,
     cells: {},
