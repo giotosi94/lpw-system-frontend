@@ -8,14 +8,12 @@ import OplReadReportModal from '../components/opl/OplReadReportModal'
 import OplImportModal from '../components/opl/OplImportModal'
 
 const STATI = ['Bozza', 'In Revisione', 'Approvato', 'Obsoleto']
-
 const STATO_BADGE = {
   'Bozza': 'bg-gray-100 text-gray-700',
   'In Revisione': 'bg-yellow-100 text-yellow-700',
   'Approvato': 'bg-green-100 text-green-700',
   'Obsoleto': 'bg-red-100 text-red-700',
 }
-
 const TEMPLATES = [
   { label: 'Template OPL', href: '/modelli/Template_OPL.xlsx' },
   { label: 'Template SOP', href: '/modelli/Template_SOP.pptx' },
@@ -46,24 +44,43 @@ async function downloadBlob(path, filename) {
 }
 
 const WIDTHS_KEY = 'lpw_documenti_colonne'
-
+const SORT_KEY = 'lpw_documenti_sort_v1'
 const COLUMNS = [
-  { key: 'numero', label: '#' },
-  { key: 'tipo', label: 'Tipo' },
-  { key: 'titolo', label: 'Titolo' },
-  { key: 'reparto', label: 'Reparto' },
-  { key: 'linea', label: 'Linea' },
-  { key: 'stato', label: 'Stato' },
-  { key: 'azioni', label: 'Azioni' },
+  { key: 'numero', label: '#', title: 'Numero', sortable: true },
+  { key: 'tipo', label: 'Tipo', sortable: true },
+  { key: 'titolo', label: 'Titolo', sortable: true },
+  { key: 'reparto', label: 'Reparto', sortable: true },
+  { key: 'linea', label: 'Linea', sortable: true },
+  { key: 'stato', label: 'Stato', sortable: true },
+  { key: 'azioni', label: 'Azioni', sortable: false },
 ]
-
 const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, reparto: 160, linea: 120, stato: 120, azioni: 150 }
+const sortCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 function readWidths() {
   try {
     return { ...DEFAULT_WIDTHS, ...JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}') }
   } catch {
     return DEFAULT_WIDTHS
+  }
+}
+
+function readSort() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) || 'null')
+    if (saved && COLUMNS.some(column => column.sortable && column.key === saved.key) && (saved.dir === 'asc' || saved.dir === 'desc')) return saved
+    return null
+  } catch {
+    return null
+  }
+}
+
+function writeSort(sort) {
+  try {
+    if (sort) localStorage.setItem(SORT_KEY, JSON.stringify(sort))
+    else localStorage.removeItem(SORT_KEY)
+  } catch {
+    return
   }
 }
 
@@ -76,6 +93,66 @@ function numeroBreve(numero) {
   return String(numero || '').replace(/^(OPL|SOP)-/i, '')
 }
 
+function docSortValue(doc, key) {
+  if (key === 'numero') {
+    const value = parseInt(numeroBreve(doc.numero), 10)
+    return Number.isNaN(value) ? null : value
+  }
+  if (key === 'stato') {
+    if (!doc.stato) return null
+    const index = STATI.indexOf(doc.stato)
+    return index >= 0 ? index : STATI.length
+  }
+  const value = String(doc[key] || '').trim()
+  return value === '-' ? '' : value
+}
+
+function sortDocumenti(items, sort) {
+  if (!sort) {
+    return [...items].sort((a, b) => numeroValore(b.numero) - numeroValore(a.numero))
+  }
+  const factor = sort.dir === 'desc' ? -1 : 1
+  return [...items].sort((a, b) => {
+    const va = docSortValue(a, sort.key)
+    const vb = docSortValue(b, sort.key)
+    const emptyA = va === null || va === ''
+    const emptyB = vb === null || vb === ''
+    if (emptyA && emptyB) return numeroValore(b.numero) - numeroValore(a.numero)
+    if (emptyA) return 1
+    if (emptyB) return -1
+    if (typeof va === 'number' && typeof vb === 'number') {
+      if (va !== vb) return factor * (va - vb)
+      if (sort.key === 'stato') {
+        const byLabel = sortCollator.compare(a.stato || '', b.stato || '')
+        if (byLabel) return factor * byLabel
+      }
+      return numeroValore(b.numero) - numeroValore(a.numero)
+    }
+    const diff = sortCollator.compare(String(va), String(vb))
+    return diff ? factor * diff : numeroValore(b.numero) - numeroValore(a.numero)
+  })
+}
+
+function SortHeaderButton({ column, sort, onToggle }) {
+  const active = sort?.key === column.key
+  const name = column.title || column.label
+  const state = active ? (sort.dir === 'asc' ? 'crescente' : 'decrescente') : 'non ordinata'
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(column.key)}
+      title="Clicca per ordinare"
+      aria-label={`Ordina per ${name}, attualmente ${state}`}
+      className={`flex w-full min-w-0 items-center gap-1 pr-2 text-left font-semibold rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'text-gray-800' : 'hover:text-gray-800'}`}
+    >
+      <span className="truncate">{column.label}</span>
+      <span aria-hidden="true" className={`shrink-0 text-[10px] leading-none ${active ? 'text-primary' : 'text-gray-300'}`}>
+        {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    </button>
+  )
+}
+
 export function readUser() {
   try {
     return JSON.parse(localStorage.getItem('user') || '{}')
@@ -86,7 +163,7 @@ export function readUser() {
 
 export default function DocumentiPage() {
   const [documenti, setDocumenti] = useState([])
-  const [sortDesc, setSortDesc] = useState(true)
+  const [sort, setSort] = useState(readSort)
   const [widths, setWidths] = useState(readWidths)
   const [search, setSearch] = useState('')
   const [filterTipo, setFilterTipo] = useState('')
@@ -112,6 +189,16 @@ export default function DocumentiPage() {
 
   useEffect(() => { load() }, [filterTipo, filterCategoria, filterStato])
 
+  useEffect(() => { writeSort(sort) }, [sort])
+
+  function toggleSort(key) {
+    setSort(prev => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' }
+      if (prev.dir === 'asc') return { key, dir: 'desc' }
+      return null
+    })
+  }
+
   const load = async () => {
     try {
       const params = {}
@@ -135,10 +222,7 @@ export default function DocumentiPage() {
   const visibili = documenti.filter(doc =>
     (!filterReparto || doc.reparto === filterReparto) && (!filterLinea || doc.linea === filterLinea)
   )
-  const sorted = [...visibili].sort((a, b) => {
-    const diff = numeroValore(a.numero) - numeroValore(b.numero)
-    return sortDesc ? -diff : diff
-  })
+  const sorted = sortDocumenti(visibili, sort)
 
   const resizeColumn = (key, startX, startWidth) => {
     const move = event => {
@@ -148,11 +232,15 @@ export default function DocumentiPage() {
     const stop = () => {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', stop)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
       setWidths(current => {
         localStorage.setItem(WIDTHS_KEY, JSON.stringify(current))
         return current
       })
     }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', stop)
   }
@@ -173,6 +261,7 @@ export default function DocumentiPage() {
       setDeleting(false)
     }
   }
+
   return (
     <div>
       <div className="flex flex-wrap justify-between items-start gap-3 mb-5">
@@ -238,6 +327,7 @@ export default function DocumentiPage() {
       </div>
 
       {reinvioNotice && <p role="status" className="mb-3 text-sm text-green-700">{reinvioNotice}</p>}
+
       <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-sm table-fixed">
           <colgroup>
@@ -246,24 +336,28 @@ export default function DocumentiPage() {
           <thead className="bg-gray-50">
             <tr className="text-left text-gray-500">
               {COLUMNS.map(column => (
-                <th key={column.key} className="p-3 relative select-none">
-                  {column.key === 'numero' ? (
-                    <button
-                      type="button"
-                      onClick={() => setSortDesc(value => !value)}
-                      className="font-semibold hover:text-gray-800"
-                      title="Ordina per numero"
-                    >
-                      # {sortDesc ? '↓' : '↑'}
-                    </button>
-                  ) : column.label}
+                <th
+                  key={column.key}
+                  aria-sort={column.sortable ? (sort?.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
+                  className="p-3 relative select-none"
+                >
+                  {column.sortable
+                    ? <SortHeaderButton column={column} sort={sort} onToggle={toggleSort} />
+                    : <span className="font-semibold">{column.label}</span>}
                   {column.key !== 'azioni' && (
                     <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Larghezza colonna ${column.title || column.label}`}
+                      title="Trascina per ridimensionare. Doppio clic per ripristinare."
                       onMouseDown={event => {
                         event.preventDefault()
+                        event.stopPropagation()
                         resizeColumn(column.key, event.clientX, event.currentTarget.parentElement.offsetWidth)
                       }}
-                      onDoubleClick={() => {
+                      onClick={event => event.stopPropagation()}
+                      onDoubleClick={event => {
+                        event.stopPropagation()
                         const next = { ...widths, [column.key]: DEFAULT_WIDTHS[column.key] }
                         setWidths(next)
                         localStorage.setItem(WIDTHS_KEY, JSON.stringify(next))
@@ -299,8 +393,8 @@ export default function DocumentiPage() {
                   </td>
                   <td className="p-3 text-xs font-semibold text-gray-600">{doc.tipo}</td>
                   <td className="p-3 font-medium truncate" title={doc.titolo}>{doc.titolo}</td>
-                  <td className="p-3 text-xs truncate">{doc.reparto || '-'}</td>
-                  <td className="p-3 text-xs truncate">{doc.linea || '-'}</td>
+                  <td className="p-3 text-xs truncate" title={doc.reparto || ''}>{doc.reparto || '-'}</td>
+                  <td className="p-3 text-xs truncate" title={doc.linea || ''}>{doc.linea || '-'}</td>
                   <td className="p-3">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATO_BADGE[doc.stato] || STATO_BADGE.Bozza}`}>
                       {doc.stato}
@@ -403,6 +497,7 @@ export function SopUploadModal({ onClose, onSaved, initial = {} }) {
   const [saving, setSaving] = useState(false)
   const fileRef = useRef(null)
   const { items: categorie } = useConfigurations('categorie_documento')
+
   const set = (field, value) => setForm(current => ({ ...current, [field]: value }))
 
   const pickFile = selected => {
@@ -791,7 +886,6 @@ function SelectField({ label, value, options, onChange, disabled = false }) {
   )
 }
 
-
 function ReinvioModal({ doc, onClose, onSent }) {
   const [reparti, setReparti] = useState([])
   const [selected, setSelected] = useState([])
@@ -803,6 +897,7 @@ function ReinvioModal({ doc, onClose, onSent }) {
   const [historyBusy, setHistoryBusy] = useState(false)
   const pending = useRef(false)
   const request = useRef(null)
+
   useEffect(() => {
     let live = true
     api.get('/reparti/').then(res => {
@@ -810,7 +905,9 @@ function ReinvioModal({ doc, onClose, onSent }) {
     }).catch(() => { if (live) setError('Impossibile caricare i reparti.') }).finally(() => { if (live) setLoading(false) })
     return () => { live = false }
   }, [])
+
   const errorText = err => typeof err.response?.data?.detail === 'string' ? err.response.data.detail : 'Operazione non riuscita. Riprova.'
+
   const send = async event => {
     event.preventDefault()
     if (pending.current || !selected.length || !scadenza) return
@@ -835,6 +932,7 @@ function ReinvioModal({ doc, onClose, onSent }) {
     } catch (err) { setError(errorText(err)) }
     finally { pending.current = false; setBusy(false) }
   }
+
   const loadHistory = async () => {
     if (history) { setHistory(null); return }
     setHistoryBusy(true)
@@ -843,7 +941,9 @@ function ReinvioModal({ doc, onClose, onSent }) {
     catch (err) { setError(errorText(err)) }
     finally { setHistoryBusy(false) }
   }
+
   const formatDate = value => value ? new Date(value).toLocaleString('it-IT') : '-'
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <form aria-label="Reinvia ai reparti" onSubmit={send} className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-5 shadow-xl">
