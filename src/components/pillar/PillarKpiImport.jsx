@@ -11,6 +11,12 @@ function configDescrizione(config) {
   return `anno ${config.anno_corrente}, YTD ${mese}, ${config.anni_storici} anni storici, Vision ${config.vision_anno}`
 }
 
+function etichettaFoglio(info) {
+  const mese = info.mese ? MESI[Math.min(11, Math.max(0, Number(info.mese) - 1))] : null
+  const dettagli = [info.anno ? String(info.anno) : null, mese, `${info.righe} ${info.righe === 1 ? 'riga' : 'righe'}`].filter(Boolean)
+  return `${info.nome} — ${dettagli.join(' · ')}`
+}
+
 function nomeFileSicuro(sigla) {
   return String(sigla || '').replace(/[^A-Za-z0-9_-]/g, '') || 'pilastro'
 }
@@ -108,6 +114,11 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
     }
   }
 
+  const fogli = analisi
+    ? (analisi.fogli_info && analisi.fogli_info.length ? analisi.fogli_info : analisi.fogli.map(nome => ({ nome, kpi: true, anno: null, mese: null, righe: 0 })))
+    : []
+  const fogliKpi = fogli.filter(info => info.kpi)
+  const fogliAltri = fogli.filter(info => !info.kpi)
   const rilevata = analisi ? analisi.config_rilevata : {}
   const configAnteprima = analisi ? configFinale() : config
   const diversa = analisi ? CHIAVI_CONFIG.some(key => configAnteprima[key] !== config[key]) : false
@@ -182,16 +193,36 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
 
       {fase === 'anteprima' && analisi && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span><strong>{analisi.righe.length}</strong> indicatori trovati nel foglio <strong>«{analisi.foglio}»</strong></span>
-            {analisi.fogli.length > 1 && (
-              <label className="inline-flex items-center gap-2">
-                <span className="text-xs text-gray-600">Foglio</span>
-                <select aria-label="Foglio da leggere" value={analisi.foglio} onChange={event => analizza(file, event.target.value)} className="border rounded-lg px-2 py-1 text-sm">
-                  {analisi.fogli.map(name => <option key={name} value={name}>{name}</option>)}
+          {fogli.length > 1 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+              <label className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="font-semibold">Foglio da importare</span>
+                <select
+                  aria-label="Foglio da importare"
+                  value={analisi.foglio}
+                  onChange={event => analizza(file, event.target.value)}
+                  className="min-w-[18rem] max-w-full flex-1 border rounded-lg px-3 py-2 text-sm bg-white"
+                >
+                  {fogliKpi.length > 0 && (
+                    <optgroup label="Fogli KPI">
+                      {fogliKpi.map(info => <option key={info.nome} value={info.nome}>{etichettaFoglio(info)}</option>)}
+                    </optgroup>
+                  )}
+                  {fogliAltri.length > 0 && (
+                    <optgroup label="Altri fogli (non sembrano tabelle KPI)">
+                      {fogliAltri.map(info => <option key={info.nome} value={info.nome}>{etichettaFoglio(info)}</option>)}
+                    </optgroup>
+                  )}
                 </select>
               </label>
-            )}
+              <p className="text-xs text-gray-700">
+                Il file ha {fogli.length} fogli con una tabella.
+                {analisi.foglio === fogli[0].nome ? ' Ho scelto il più recente: cambia foglio se ti serve un altro anno.' : ' Hai scelto un foglio diverso da quello proposto.'}
+              </p>
+            </div>
+          )}
+          <div className="text-sm">
+            <strong>{analisi.righe.length}</strong> indicatori trovati nel foglio <strong>«{analisi.foglio}»</strong>
           </div>
 
           <div className="rounded-lg border border-warm-border bg-background/40 p-3 space-y-2 text-sm">
