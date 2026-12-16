@@ -1,10 +1,11 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
-import { Home, FileText, ClipboardList, LayoutDashboard, Menu, X, BookOpen, Cog, Columns, Users, LogOut, AlertTriangle } from 'lucide-react'
+import { Home, FileText, ClipboardList, LayoutDashboard, Menu, X, BookOpen, Cog, Users, LogOut, AlertTriangle } from 'lucide-react'
 import { useState } from 'react'
 import { APP_NAME } from '../config/app'
 import lpwLogo from '../assets/lpw-system-logo.png'
 import { useAuth } from '../context/AuthContext'
 import NotificationBell from './NotificationBell'
+import TempioIcon from './TempioIcon'
 import { usePagePermissions } from '../context/pagePermissions'
 
 export default function Layout() {
@@ -19,7 +20,7 @@ export default function Layout() {
     { to: '/kaizen', icon: FileText, label: 'Kaizen' },
     { to: '/action-plan', icon: ClipboardList, label: 'Action Plan' },
     { to: '/dashboard', icon: LayoutDashboard, label: 'Meetings' },
-    { to: '/pillars', icon: Columns, label: 'Pillars' },
+    { to: '/pillars', icon: TempioIcon, label: 'Pillars' },
     { to: '/documenti', icon: BookOpen, label: 'Documenti' },
     { to: '/segnalazioni', icon: AlertTriangle, label: 'Segnalazioni' },
     ...(isAdmin ? [{ to: '/users', icon: Users, label: 'Utenti' }] : []),
@@ -48,7 +49,6 @@ export default function Layout() {
     office: 'bg-blue-500',
     operator: 'bg-green-500',
   }
-
   const roleColor = roleColors[user?.role] || 'bg-gray-500'
 
   return (
@@ -62,7 +62,6 @@ export default function Layout() {
           {sidebarOpen && (
             <img src={lpwLogo} alt={APP_NAME} className="h-14 w-auto object-contain" />
           )}
-
           <button
             type="button"
             onClick={() => setSidebarOpen(current => !current)}
@@ -81,7 +80,6 @@ export default function Layout() {
             const isActive =
               location.pathname === link.to ||
               (link.to !== '/' && location.pathname.startsWith(link.to))
-
             return (
               <Link
                 key={link.to}
@@ -106,7 +104,6 @@ export default function Layout() {
 
         <div className="border-t border-primary-light p-3 space-y-2">
           <NotificationBell sidebarOpen={sidebarOpen} />
-
           {user && (
             <div
               className={`flex items-center gap-3 px-2 py-2 rounded-lg ${
@@ -119,7 +116,6 @@ export default function Layout() {
               >
                 {userInitials}
               </div>
-
               {sidebarOpen && (
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate">
@@ -132,7 +128,6 @@ export default function Layout() {
               )}
             </div>
           )}
-
           <button
             type="button"
             onClick={handleLogout}
@@ -142,7 +137,6 @@ export default function Layout() {
             <LogOut size={18} className="flex-shrink-0" />
             {sidebarOpen && <span>Logout</span>}
           </button>
-
         </div>
       </aside>
 
