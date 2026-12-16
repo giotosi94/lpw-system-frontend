@@ -11,6 +11,7 @@ import ActionPlanPage from './pages/ActionPlanPage'
 import DashboardListPage from './pages/DashboardListPage'
 import DashboardDetailPage from './pages/DashboardDetailPage'
 import DocumentiPage from './pages/DocumentiPage'
+import DocumentoViewPage from './pages/DocumentoViewPage'
 import OplReadPage from './pages/OplReadPage'
 import SettingsPage from './pages/SettingsPage'
 import PillarListPage from './pages/PillarListPage'
@@ -20,15 +21,11 @@ import AdminPage from './pages/AdminPage'
 import UsersPage from './pages/UsersPage'
 import SegnalazioniPage from './pages/SegnalazioniPage'
 
-
 export default function App() {
   return (
     <AuthProvider>
       <Routes>
-        {/* Login: PUBLIC (no auth required) */}
         <Route path="/login" element={<LoginPage />} />
-
-        {/* Tutte le altre route sono PROTETTE */}
         <Route
           path="/"
           element={
@@ -46,14 +43,13 @@ export default function App() {
           <Route path="dashboard" element={<DashboardListPage />} />
           <Route path="dashboard/:id" element={<DashboardDetailPage />} />
           <Route path="documenti" element={<DocumentiPage />} />
+          <Route path="documento/:id" element={<DocumentoViewPage />} />
           <Route path="da-leggere" element={<OplReadPage />} />
           <Route path="pillars" element={<PillarListPage />} />
           <Route path="pillars/hoshin" element={<HoshinPage />} />
           <Route path="pillars/:id" element={<PillarDetailPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="/segnalazioni" element={<SegnalazioniPage />} />
-
-          {/* Gestione Utenti: solo admin */}
           <Route
             path="users"
             element={
@@ -62,8 +58,6 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-
-          {/* Admin: solo per role=admin */}
           <Route
             path="admin"
             element={
@@ -73,8 +67,6 @@ export default function App() {
             }
           />
         </Route>
-
-        {/* Catch-all: redirect a home */}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </AuthProvider>
