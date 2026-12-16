@@ -11,7 +11,6 @@ const RAMI = [
 ]
 
 const NEUTRAL_COLOR = '#475569'
-const PRIMARY_COLOR = '#1e3a8a'
 const WHY_TONES = ['#fbfaf7', '#f7f4ee', '#f2eee6', '#ede8de', '#e8e2d6']
 
 export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
@@ -21,7 +20,8 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
     RAMI.forEach(r => { init[r.id] = rami[r.id] || [] })
     return init
   })
-  const [expandedNodes, setExpandedNodes] = useState(new Set())
+  const [collapsedNodes, setCollapsedNodes] = useState(new Set())
+  const [focusId, setFocusId] = useState(null)
   const isFirstRender = useRef(true)
 
   useEffect(() => {
@@ -34,6 +34,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
 
   function addCausa(ramoId) {
     const newCausa = createNewNode()
+    setFocusId(newCausa.id)
     setLocalRami(prev => ({
       ...prev,
       [ramoId]: [...(prev[ramoId] || []), newCausa],
@@ -53,7 +54,12 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
       ...prev,
       [ramoId]: addChildRecursive(prev[ramoId], parentId, newChild),
     }))
-    setExpandedNodes(prev => new Set(prev).add(parentId))
+    setCollapsedNodes(prev => {
+      const next = new Set(prev)
+      next.delete(parentId)
+      return next
+    })
+    setFocusId(newChild.id)
   }
 
   function removeNode(ramoId, nodeId) {
@@ -72,7 +78,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
   }
 
   function toggleExpand(nodeId) {
-    setExpandedNodes(prev => {
+    setCollapsedNodes(prev => {
       const next = new Set(prev)
       if (next.has(nodeId)) next.delete(nodeId)
       else next.add(nodeId)
@@ -111,7 +117,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
               key={ramo.id}
               ramo={ramo}
               cause={localRami[ramo.id] || []}
-              expandedNodes={expandedNodes}
+              collapsedNodes={collapsedNodes} focusId={focusId}
               onAddCausa={() => addCausa(ramo.id)}
               onUpdate={(nodeId, updates) => updateNode(ramo.id, nodeId, updates)}
               onAddChild={(parentId) => addChild(ramo.id, parentId)}
@@ -134,7 +140,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
 }
 
 function RamoCard({
-  ramo, cause, expandedNodes,
+  ramo, cause, collapsedNodes, focusId,
   onAddCausa, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand,
 }) {
   return (
@@ -163,12 +169,11 @@ function RamoCard({
             Nessuna causa
           </div>
         ) : (
-          cause.map((causa, index) => (
+          cause.map(causa => (
             <CausaCard
               key={causa.id}
               causa={causa}
-              index={index}
-              expandedNodes={expandedNodes}
+              collapsedNodes={collapsedNodes} focusId={focusId}
               onUpdate={onUpdate}
               onAddChild={onAddChild}
               onRemove={onRemove}
@@ -223,10 +228,10 @@ function NodeActions({ nodo, onToggleRootCause, onAddChild, onRemove }) {
   )
 }
 
-function CausaCard({ causa, index, expandedNodes, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
+function CausaCard({ causa, collapsedNodes, focusId, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
   const children = causa.children || []
   const hasChildren = children.length > 0
-  const collapsed = hasChildren && expandedNodes.has(causa.id)
+  const collapsed = hasChildren && collapsedNodes.has(causa.id)
   const isRoot = causa.is_root_cause
 
   return (
@@ -241,22 +246,14 @@ function CausaCard({ causa, index, expandedNodes, onUpdate, onAddChild, onRemove
         >
           {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
         </button>
-        <span className="flex-shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-white">
-          C{index + 1}
-        </span>
         <input
           value={causa.label || ''}
           onChange={(e) => onUpdate(causa.id, { label: e.target.value })}
           placeholder="Descrivi la causa"
-          aria-label={`Causa ${index + 1}`}
+          aria-label="Causa"
+          autoFocus={focusId === causa.id}
           className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-gray-900 focus:border-gray-300 focus:bg-white focus:outline-none"
         />
-        {hasChildren && (
-          <span className="flex-shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-            {countWhys(children)} perché
-          </span>
-        )}
-        <VotingPallini value={causa.voti || 0} onChange={(v) => onUpdate(causa.id, { voti: v })} />
         <NodeActions nodo={causa} onToggleRootCause={onToggleRootCause} onAddChild={onAddChild} onRemove={onRemove} />
       </div>
 
@@ -267,7 +264,7 @@ function CausaCard({ causa, index, expandedNodes, onUpdate, onAddChild, onRemove
               key={child.id}
               nodo={child}
               depth={1}
-              expandedNodes={expandedNodes}
+              collapsedNodes={collapsedNodes} focusId={focusId}
               onUpdate={onUpdate}
               onAddChild={onAddChild}
               onRemove={onRemove}
@@ -281,10 +278,10 @@ function CausaCard({ causa, index, expandedNodes, onUpdate, onAddChild, onRemove
   )
 }
 
-function WhyNode({ nodo, depth, expandedNodes, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
+function WhyNode({ nodo, depth, collapsedNodes, focusId, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
   const children = nodo.children || []
   const hasChildren = children.length > 0
-  const collapsed = hasChildren && expandedNodes.has(nodo.id)
+  const collapsed = hasChildren && collapsedNodes.has(nodo.id)
   const isRoot = nodo.is_root_cause
   const tone = WHY_TONES[Math.min(depth - 1, WHY_TONES.length - 1)]
 
@@ -305,14 +302,15 @@ function WhyNode({ nodo, depth, expandedNodes, onUpdate, onAddChild, onRemove, o
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
         </button>
-        <span className="flex-shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-600">
-          Perché {depth}
+        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded bg-gray-200 text-[11px] font-bold text-gray-600">
+          {depth}
         </span>
         <input
           value={nodo.label || ''}
           onChange={(e) => onUpdate(nodo.id, { label: e.target.value })}
           placeholder="Perché?"
           aria-label={`Perché ${depth}`}
+          autoFocus={focusId === nodo.id}
           className={`min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-sm focus:border-gray-300 focus:bg-white focus:outline-none ${isRoot ? 'font-bold text-gray-900' : 'text-gray-800'}`}
         />
         <NodeActions nodo={nodo} onToggleRootCause={onToggleRootCause} onAddChild={onAddChild} onRemove={onRemove} />
@@ -322,37 +320,12 @@ function WhyNode({ nodo, depth, expandedNodes, onUpdate, onAddChild, onRemove, o
           key={child.id}
           nodo={child}
           depth={depth + 1}
-          expandedNodes={expandedNodes}
+          collapsedNodes={collapsedNodes} focusId={focusId}
           onUpdate={onUpdate}
           onAddChild={onAddChild}
           onRemove={onRemove}
           onToggleRootCause={onToggleRootCause}
           onToggleExpand={onToggleExpand}
-        />
-      ))}
-    </div>
-  )
-}
-
-function countWhys(nodes) {
-  return nodes.reduce((sum, n) => sum + 1 + countWhys(n.children || []), 0)
-}
-
-function VotingPallini({ value, onChange }) {
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map(n => (
-        <button
-          type="button"
-          key={n}
-          onClick={() => onChange(value === n ? 0 : n)}
-          className="w-2.5 h-2.5 rounded-full border transition-all"
-          style={{
-            backgroundColor: n <= value ? PRIMARY_COLOR : 'transparent',
-            borderColor: n <= value ? PRIMARY_COLOR : '#d1d5db',
-          }}
-          title={`Voto ${n}/5`}
-          aria-label={`Voto ${n} su 5`}
         />
       ))}
     </div>
