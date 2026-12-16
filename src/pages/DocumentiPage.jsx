@@ -476,7 +476,7 @@ export default function DocumentiPage() {
           doc={versionDoc}
           onClose={() => setVersionDoc(null)}
           onUploaded={result => {
-            setNotice(`${versionDoc.tipo} ${numeroBreve(versionDoc.numero)}: caricata la v${result?.versione || (versionDoc.versione || 1) + 1}. Ora è In Revisione: pubblicala per assegnare la lettura.`)
+            setNotice(`${versionDoc.tipo} ${numeroBreve(versionDoc.numero)}: caricata la v${result?.versione || (versionDoc.versione || 1) + 1}. Ora è Approvata: usa Pubblica e assegna per assegnare la lettura.`)
             setVersionDoc(null)
             load()
           }}

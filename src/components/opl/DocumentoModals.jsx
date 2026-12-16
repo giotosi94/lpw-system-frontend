@@ -162,7 +162,7 @@ export function NuovaVersioneModal({ doc, onClose, onUploaded }) {
             {isSop && <li>Un PowerPoint viene convertito in PDF; l’originale resta scaricabile.</li>}
             {!isSop && doc.excel_file_id && <li>Un Excel viene convertito in immagine, usando lo stesso foglio della versione precedente.</li>}
             <li>La v{doc.versione || 1} resta nello storico, con file e domande.</li>
-            <li>Il documento torna <strong>In Revisione</strong>: dopo il caricamento devi pubblicarlo di nuovo.</li>
+            <li>La nuova versione è subito <strong>Approvata</strong>. Per assegnare la lettura ai reparti usa poi <strong>Pubblica e assegna</strong> dal menu Azioni.</li>
             {doc.pubblicata && <li>Le letture ancora da fare della v{doc.versione || 1} vengono chiuse. Chi ha già confermato non viene toccato.</li>}
           </ul>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
