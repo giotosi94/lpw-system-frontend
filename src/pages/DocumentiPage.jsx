@@ -3,7 +3,7 @@ import api from '../services/api'
 import { useConfigurations } from '../hooks/useConfigurations'
 import { FileText, Upload, Download, Search, Trash2, Edit2, X, Plus, Send, BarChart3, FileSpreadsheet, ZoomIn, ZoomOut } from 'lucide-react'
 import OplPublishModal from '../components/opl/OplPublishModal'
-import { OplNativaPreview } from '../components/opl/OplNativaModal'
+import SopImportModal from '../components/opl/SopImportModal'
 import OplReadReportModal from '../components/opl/OplReadReportModal'
 import OplImportModal from '../components/opl/OplImportModal'
 
@@ -49,12 +49,13 @@ const COLUMNS = [
   { key: 'numero', label: '#', title: 'Numero', sortable: true },
   { key: 'tipo', label: 'Tipo', sortable: true },
   { key: 'titolo', label: 'Titolo', sortable: true },
+  { key: 'versione', label: 'Ver.', title: 'Versione', sortable: true },
   { key: 'reparto', label: 'Reparto', sortable: true },
   { key: 'linea', label: 'Linea', sortable: true },
   { key: 'stato', label: 'Stato', sortable: true },
   { key: 'azioni', label: 'Azioni', sortable: false },
 ]
-const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, reparto: 160, linea: 120, stato: 120, azioni: 150 }
+const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, versione: 70, reparto: 160, linea: 120, stato: 120, azioni: 150 }
 const sortCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 function readWidths() {
@@ -98,6 +99,7 @@ function docSortValue(doc, key) {
     const value = parseInt(numeroBreve(doc.numero), 10)
     return Number.isNaN(value) ? null : value
   }
+  if (key === 'versione') return Number(doc.versione || 1)
   if (key === 'stato') {
     if (!doc.stato) return null
     const index = STATI.indexOf(doc.stato)
@@ -393,6 +395,7 @@ export default function DocumentiPage() {
                   </td>
                   <td className="p-3 text-xs font-semibold text-gray-600">{doc.tipo}</td>
                   <td className="p-3 font-medium truncate" title={doc.titolo}>{doc.titolo}</td>
+                  <td className="p-3 text-xs font-semibold text-gray-600">v{doc.versione || 1}</td>
                   <td className="p-3 text-xs truncate" title={doc.reparto || ''}>{doc.reparto || '-'}</td>
                   <td className="p-3 text-xs truncate" title={doc.linea || ''}>{doc.linea || '-'}</td>
                   <td className="p-3">
@@ -434,7 +437,7 @@ export default function DocumentiPage() {
         />
       )}
       {importOpen && <OplImportModal onClose={() => setImportOpen(false)} onImported={load} />}
-      {sopOpen && <SopUploadModal onClose={() => setSopOpen(false)} onSaved={load} />}
+      {sopOpen && <SopImportModal onClose={() => setSopOpen(false)} onImported={load} />}
       {editingDoc && <EditModal doc={editingDoc} onClose={() => setEditingDoc(null)} onSaved={load} />}
       {previewDoc && (
         <PreviewModal
@@ -454,7 +457,7 @@ export default function DocumentiPage() {
 export function OplChoiceModal({ onClose, onImport, onSop }) {
   const options = [
     { title: 'Importa OPL da Excel', text: 'Una o più OPL, salvate come immagine', onClick: onImport },
-    { title: 'Importa SOP', text: 'File PowerPoint o PDF', onClick: onSop },
+    { title: 'Importa SOP', text: 'Più file PowerPoint o PDF', onClick: onSop },
   ]
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={onClose}>
@@ -481,102 +484,9 @@ export function OplChoiceModal({ onClose, onImport, onSop }) {
   )
 }
 
-export function SopUploadModal({ onClose, onSaved, initial = {} }) {
-  const user = readUser()
-  const [form, setForm] = useState({
-    titolo: '',
-    categoria: '',
-    reparto: '',
-    linea: '',
-    macchina: '',
-    autore: user.full_name || user.email || '',
-    descrizione: '',
-    ...initial,
-  })
-  const [file, setFile] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const fileRef = useRef(null)
-  const { items: categorie } = useConfigurations('categorie_documento')
-
-  const set = (field, value) => setForm(current => ({ ...current, [field]: value }))
-
-  const pickFile = selected => {
-    if (!selected) return
-    if (!/\.(pptx?|pdf)$/i.test(selected.name)) {
-      alert('Formato non supportato. Carica un file PowerPoint o PDF')
-      return
-    }
-    setFile(selected)
-    if (!form.titolo) set('titolo', selected.name.replace(/\.(pptx?|pdf)$/i, ''))
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!file) return alert('Seleziona il file della SOP')
-    if (!form.titolo.trim()) return alert('Inserisci il titolo')
-    setSaving(true)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('tipo', 'SOP')
-      formData.append('compress', 'false')
-      Object.entries(form).forEach(([key, value]) => value && formData.append(key, value))
-      const res = await api.post('/documenti/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      onSaved(res.data)
-      onClose()
-    } catch (err) {
-      alert('Errore: ' + (err.response?.data?.detail || err.message))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="bg-primary text-white p-4 rounded-t-xl flex justify-between items-center sticky top-0">
-          <h2 className="text-lg font-bold">Importa SOP</h2>
-          <button type="button" onClick={onClose}><X size={20} /></button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div
-            className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer hover:border-primary"
-            onClick={() => fileRef.current?.click()}
-            onDragOver={event => event.preventDefault()}
-            onDrop={event => { event.preventDefault(); pickFile(event.dataTransfer.files?.[0]) }}
-          >
-            <input ref={fileRef} type="file" accept=".pptx,.ppt,.pdf" onChange={(e) => pickFile(e.target.files?.[0])} className="hidden" />
-            {file ? (
-              <div>
-                <FileText className="mx-auto text-red-600 mb-1" size={24} />
-                <p className="text-sm font-medium">{file.name}</p>
-                <p className="text-xs text-gray-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-              </div>
-            ) : (
-              <div className="text-gray-400 text-sm">
-                <Upload className="mx-auto mb-1" size={24} />
-                Trascina qui la SOP oppure clicca
-                <div className="text-xs mt-1">PowerPoint o PDF</div>
-              </div>
-            )}
-          </div>
-          <DocumentFields form={form} setForm={setForm} categorie={categorie} />
-          <div className="flex justify-end gap-2 pt-4 border-t">
-            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg">Annulla</button>
-            <button type="submit" disabled={saving || !file} className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-light disabled:opacity-50">
-              {saving ? 'Carico...' : 'Carica SOP'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
 export function PreviewModal({ doc, onClose, onDelete, deleting = false }) {
   const fileType = getFileType(doc.file_name)
-  const isNativa = doc.formato === 'nativa' && doc.opl_data
-  const canShow = fileType === 'pdf' || fileType === 'image' || (isNativa && doc.file_id)
+  const canShow = fileType === 'pdf' || fileType === 'image'
   const [blobUrl, setBlobUrl] = useState(null)
   const [loading, setLoading] = useState(canShow)
   const [error, setError] = useState(null)
@@ -602,9 +512,7 @@ export function PreviewModal({ doc, onClose, onDelete, deleting = false }) {
   }, [doc._id, canShow])
 
   let content
-  if (isNativa) {
-    content = <OplNativaPreview doc={doc} imageBlobUrl={blobUrl} />
-  } else if (loading) {
+  if (loading) {
     content = <div className="h-full flex items-center justify-center text-gray-500">Caricamento...</div>
   } else if (error) {
     content = <div className="h-full flex items-center justify-center text-red-600 p-6">{error}</div>
