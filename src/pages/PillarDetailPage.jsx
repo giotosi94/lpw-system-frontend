@@ -81,11 +81,11 @@ export default function PillarDetailPage() {
     { id: 'kaizen', label: 'Kaizen' },
     { id: 'action_plan', label: 'Action Plan' },
     { id: 'skill_matrix', label: 'Skill Matrix' },
-    { id: 'kpi_kai', label: 'KPI / KAI' },
-    { id: 'hoshin', label: 'KPI Hoshin' },
-    { id: 'maturity', label: 'Maturity Grid' },
     ...(pillar.kpi_management_enabled !== false ? [{ id: 'kpi', label: `5 Step KPI (${stepsCompleted}/${stepsTotal})` }] : []),
     ...(pillar.mp_info_enabled ? [{ id: 'mp_info', label: 'MP Info' }] : []),
+    { id: 'hoshin', label: 'KPI Hoshin' },
+    { id: 'kpi_kai', label: 'KPI / KAI' },
+    { id: 'maturity', label: 'Maturity Grid' },
   ]
 
   return (
