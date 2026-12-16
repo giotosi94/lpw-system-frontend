@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react'
+import { createPortal } from 'react-dom'
 import api from '../services/api'
 import { useConfigurations } from '../hooks/useConfigurations'
-import { Download, Search, Trash2, Edit2, X, Plus, Send, BarChart3, FileSpreadsheet, ZoomIn, ZoomOut, Upload, Archive, RotateCcw, History } from 'lucide-react'
+import { Download, Search, Trash2, Edit2, X, Plus, Send, BarChart3, FileSpreadsheet, ZoomIn, ZoomOut, Upload, Archive, RotateCcw, History, ChevronDown } from 'lucide-react'
 import OplPublishModal from '../components/opl/OplPublishModal'
 import SopImportModal from '../components/opl/SopImportModal'
 import OplReadReportModal from '../components/opl/OplReadReportModal'
@@ -22,7 +23,7 @@ const TEMPLATES = [
   { label: 'Template SOP', href: '/modelli/Template_SOP.pptx' },
 ]
 
-const WIDTHS_KEY = 'lpw_documenti_colonne_v2'
+const WIDTHS_KEY = 'lpw_documenti_colonne_v3'
 const SORT_KEY = 'lpw_documenti_sort_v1'
 const COLUMNS = [
   { key: 'numero', label: '#', title: 'Numero', sortable: true },
@@ -34,7 +35,7 @@ const COLUMNS = [
   { key: 'stato', label: 'Stato', sortable: true },
   { key: 'azioni', label: 'Azioni', sortable: false },
 ]
-const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 400, versione: 70, reparto: 160, linea: 120, stato: 120, azioni: 250 }
+const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 400, versione: 70, reparto: 160, linea: 120, stato: 120, azioni: 120 }
 const sortCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 function readWidths() {
@@ -270,7 +271,27 @@ export default function DocumentiPage() {
     }
   }
 
-  const actionButton = 'p-1 rounded'
+  const menuItems = doc => {
+    const attivo = !doc.archiviato
+    return [
+      attivo && isAdmin && doc.pubblicata && doc.stato === 'Approvato' && {
+        key: 'reinvia', label: 'Reinvia ai reparti', icon: <Send size={15} />,
+        onClick: () => { setNotice(''); setReinvioDoc(doc) },
+      },
+      attivo && (doc.pubblicata
+        ? { key: 'report', label: 'Report letture', icon: <BarChart3 size={15} />, onClick: () => setReportDoc(doc) }
+        : { key: 'pubblica', label: 'Pubblica e assegna', icon: <Send size={15} />, onClick: () => setPublishingDoc(doc) }),
+      attivo && { key: 'domande', label: 'Domande di verifica', icon: <QuestionIcon size={15} />, onClick: () => setQuizDoc(doc) },
+      attivo && { key: 'versione', label: 'Carica nuova versione', icon: <Upload size={15} />, onClick: () => setVersionDoc(doc) },
+      (doc.versioni_precedenti || []).length > 0 && { key: 'storico', label: 'Storico versioni', icon: <History size={15} />, onClick: () => setHistoryDoc(doc) },
+      { key: 'qr', label: 'QR code', icon: <QrIcon size={15} />, onClick: () => setQrDoc(doc) },
+      attivo && { key: 'modifica', label: 'Modifica dati', icon: <Edit2 size={15} />, onClick: () => setEditingDoc(doc) },
+      isAdmin && { separator: true, key: 'sep' },
+      isAdmin && (doc.archiviato
+        ? { key: 'ripristina', label: 'Ripristina', icon: <RotateCcw size={15} />, onClick: () => ripristina(doc), tone: 'ok' }
+        : { key: 'archivia', label: 'Archivia', icon: <Archive size={15} />, onClick: () => archivia(doc), tone: 'danger' }),
+    ].filter(Boolean)
+  }
 
   return (
     <div>
@@ -416,52 +437,7 @@ export default function DocumentiPage() {
                     </span>
                   </td>
                   <td className="p-3">
-                    <div className="flex flex-wrap gap-1">
-                      {!doc.archiviato && isAdmin && doc.pubblicata && doc.stato === 'Approvato' && (
-                        <button type="button" title="Reinvia ai reparti" aria-label="Reinvia ai reparti" onClick={() => { setNotice(''); setReinvioDoc(doc) }} className={`${actionButton} text-purple-600 hover:bg-purple-50`}><Send size={16} /></button>
-                      )}
-                      {!doc.archiviato && (doc.pubblicata ? (
-                        <button type="button" onClick={() => setReportDoc(doc)} className={`${actionButton} text-indigo-600 hover:bg-indigo-50`} title="Report letture" aria-label="Report letture">
-                          <BarChart3 size={16} />
-                        </button>
-                      ) : (
-                        <button type="button" onClick={() => setPublishingDoc(doc)} className={`${actionButton} text-purple-600 hover:bg-purple-50`} title="Pubblica e assegna" aria-label="Pubblica e assegna">
-                          <Send size={16} />
-                        </button>
-                      ))}
-                      {!doc.archiviato && (
-                        <button type="button" onClick={() => setQuizDoc(doc)} className={`${actionButton} text-teal-600 hover:bg-teal-50`} title="Domande di verifica" aria-label="Domande di verifica">
-                          <QuestionIcon size={16} />
-                        </button>
-                      )}
-                      {!doc.archiviato && (
-                        <button type="button" onClick={() => setVersionDoc(doc)} className={`${actionButton} text-blue-600 hover:bg-blue-50`} title="Carica una nuova versione" aria-label="Carica una nuova versione">
-                          <Upload size={16} />
-                        </button>
-                      )}
-                      {(doc.versioni_precedenti || []).length > 0 && (
-                        <button type="button" onClick={() => setHistoryDoc(doc)} className={`${actionButton} text-gray-600 hover:bg-gray-100`} title="Storico versioni" aria-label="Storico versioni">
-                          <History size={16} />
-                        </button>
-                      )}
-                      <button type="button" onClick={() => setQrDoc(doc)} className={`${actionButton} text-gray-800 hover:bg-gray-100`} title="QR code" aria-label="QR code">
-                        <QrIcon size={16} />
-                      </button>
-                      {!doc.archiviato && (
-                        <button type="button" onClick={() => setEditingDoc(doc)} className={`${actionButton} text-yellow-600 hover:bg-yellow-50`} title="Modifica" aria-label="Modifica">
-                          <Edit2 size={16} />
-                        </button>
-                      )}
-                      {isAdmin && (doc.archiviato ? (
-                        <button type="button" onClick={() => ripristina(doc)} className={`${actionButton} text-green-700 hover:bg-green-50`} title="Ripristina" aria-label="Ripristina">
-                          <RotateCcw size={16} />
-                        </button>
-                      ) : (
-                        <button type="button" onClick={() => archivia(doc)} className={`${actionButton} text-red-600 hover:bg-red-50`} title="Archivia" aria-label="Archivia">
-                          <Archive size={16} />
-                        </button>
-                      ))}
-                    </div>
+                    <AzioniMenu label={`Azioni per ${doc.tipo} ${numeroBreve(doc.numero)}`} items={menuItems(doc)} />
                   </td>
                 </tr>
               ))
@@ -512,6 +488,123 @@ export default function DocumentiPage() {
       {reinvioDoc && <ReinvioModal doc={reinvioDoc} onClose={() => setReinvioDoc(null)} onSent={count => { setNotice(`Nuova lettura assegnata a ${count} destinatari.`); setReinvioDoc(null) }} />}
       {reportDoc && <OplReadReportModal documento={reportDoc} onClose={() => setReportDoc(null)} />}
     </div>
+  )
+}
+
+function AzioniMenu({ label, items }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState(null)
+  const buttonRef = useRef(null)
+  const menuRef = useRef(null)
+  const menuId = useId()
+
+  const close = (focusButton = false) => {
+    setOpen(false)
+    setPos(null)
+    if (focusButton) buttonRef.current?.focus()
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const button = buttonRef.current
+    const menu = menuRef.current
+    if (!button || !menu) return
+    const rect = button.getBoundingClientRect()
+    const width = menu.offsetWidth
+    const height = menu.offsetHeight
+    const left = Math.min(Math.max(8, rect.right - width), Math.max(8, window.innerWidth - width - 8))
+    let top = rect.bottom + 4
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4)
+    setPos({ top, left })
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !pos) return undefined
+    menuRef.current?.querySelector('[role="menuitem"]')?.focus()
+    const outside = event => {
+      if (menuRef.current?.contains(event.target) || buttonRef.current?.contains(event.target)) return
+      close()
+    }
+    const escape = event => { if (event.key === 'Escape') close(true) }
+    const dismiss = event => {
+      if (menuRef.current?.contains(event.target)) return
+      close()
+    }
+    document.addEventListener('mousedown', outside)
+    document.addEventListener('keydown', escape)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      document.removeEventListener('mousedown', outside)
+      document.removeEventListener('keydown', escape)
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [open, pos !== null])
+
+  const onMenuKeyDown = event => {
+    const nodes = Array.from(menuRef.current?.querySelectorAll('[role="menuitem"]') || [])
+    if (!nodes.length) return
+    const index = nodes.indexOf(document.activeElement)
+    let next = null
+    if (event.key === 'ArrowDown') next = nodes[(index + 1) % nodes.length]
+    else if (event.key === 'ArrowUp') next = nodes[(index - 1 + nodes.length) % nodes.length]
+    else if (event.key === 'Home') next = nodes[0]
+    else if (event.key === 'End') next = nodes[nodes.length - 1]
+    else if (event.key === 'Tab') { close(); return }
+    if (next) {
+      event.preventDefault()
+      next.focus()
+    }
+  }
+
+  const toneClass = tone => (tone === 'danger' ? 'text-red-700 hover:bg-red-50 focus:bg-red-50' : tone === 'ok' ? 'text-green-700 hover:bg-green-50 focus:bg-green-50' : 'text-gray-800 hover:bg-gray-100 focus:bg-gray-100')
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={label}
+        onClick={event => { event.stopPropagation(); if (open) close(); else setOpen(true) }}
+        className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        Azioni <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180' : ''} />
+      </button>
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          onKeyDown={onMenuKeyDown}
+          onClick={event => event.stopPropagation()}
+          style={{ position: 'fixed', top: pos ? pos.top : 0, left: pos ? pos.left : 0, visibility: pos ? 'visible' : 'hidden', zIndex: 60 }}
+          className="min-w-[13rem] max-w-[calc(100vw-16px)] rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+        >
+          {items.map(item => (
+            item.separator
+              ? <div key={item.key} role="separator" className="my-1 border-t border-gray-100" />
+              : (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { close(); item.onClick() }}
+                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm focus:outline-none ${toneClass(item.tone)}`}
+                >
+                  <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              )
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
   )
 }
 
