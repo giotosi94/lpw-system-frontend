@@ -11,9 +11,9 @@ import ProblemDefinition from './ProblemDefinition'
 import IshikawaDiagram from './IshikawaDiagram'
 import FiveWhysFlowChart from './FiveWhysFlowChart'
 import TrainingPlan from './TrainingPlan'
-import OplNativaModal from '../opl/OplNativaModal'
 import OplImportModal from '../opl/OplImportModal'
-import { OplChoiceModal, SopUploadModal, PreviewModal } from '../../pages/DocumentiPage'
+import SopImportModal from '../opl/SopImportModal'
+import { OplChoiceModal, PreviewModal } from '../../pages/DocumentiPage'
 
 export const STANDARD_TAB_IDS = ['std_deployment', 'std_gemba', 'std_obiettivi', 'std_rca', 'std_risultati', 'std_standardizzazione', 'std_espansione']
 
@@ -1427,14 +1427,19 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
       : { ...row, documents: [...(row.documents || []), { id: doc._id, label: documentLabel(doc) }] })))
   }
 
-  const handleCreated = async id => {
+  const handleCreated = async createdId => {
     const current = creating
     setCreating(null)
     const loaded = await loadDocuments()
-    if (!current || !id) return
-    const doc = (loaded || []).find(item => item._id === id)
-    if (doc) addDocument(current.rowId, doc)
-    else setErrore('Documento creato ma non collegato: collegalo dall’elenco.')
+    if (!current || !createdId) return
+    const ids = Array.isArray(createdId) ? createdId : [createdId]
+    let missing = false
+    ids.forEach(id => {
+      const doc = (loaded || []).find(item => item._id === id)
+      if (doc) addDocument(current.rowId, doc)
+      else missing = true
+    })
+    if (missing) setErrore('Documento creato ma non collegato: collegalo dall’elenco.')
   }
 
   const initial = { titolo: creating?.titolo || '', reparto: kaizen.reparto || '', linea: kaizen.linea || '', macchina: kaizen.macchina || '' }
@@ -1522,14 +1527,12 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
       {creating?.mode === 'choice' && (
         <OplChoiceModal
           onClose={() => setCreating(null)}
-          onCreate={() => setCreating(current => ({ ...current, mode: 'nativa' }))}
           onImport={() => setCreating(current => ({ ...current, mode: 'import' }))}
           onSop={() => setCreating(current => ({ ...current, mode: 'sop' }))}
         />
       )}
-      {creating?.mode === 'nativa' && <OplNativaModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?._id)} />}
       {creating?.mode === 'import' && <OplImportModal onClose={() => setCreating(null)} onImported={created => (created?.length ? handleCreated(created[0].id) : loadDocuments())} />}
-      {creating?.mode === 'sop' && <SopUploadModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?.id)} />}
+      {creating?.mode === 'sop' && <SopImportModal initial={initial} onClose={() => setCreating(null)} onImported={created => (created?.length ? handleCreated(created.map(item => item.id)) : loadDocuments())} />}
       {preview && <PreviewModal doc={preview} onClose={() => setPreview(null)} />}
     </div>
   )
