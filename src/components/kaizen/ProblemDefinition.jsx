@@ -63,7 +63,6 @@ export const CINQUE_W_UNA_H = {
   },
 }
 
-
 function Help({ info }) {
   const [open, setOpen] = useState(false)
   const root = useRef(null)
@@ -82,10 +81,17 @@ function Help({ info }) {
   </span>
 }
 
-export default function ProblemDefinition({ value = {}, onChange, title = 'PASSO 1 - DEFINIZIONE DEL PROBLEMA', guides = CINQUE_W_UNA_H }) {
+function sentenceCase(text) {
+  const value = String(text || '').trim()
+  if (!value || value !== value.toUpperCase()) return value
+  const lower = value.toLowerCase()
+  return lower.charAt(0).toUpperCase() + lower.slice(1)
+}
+
+export default function ProblemDefinition({ value = {}, onChange, title = 'Passo 1 - Definizione del problema', guides = CINQUE_W_UNA_H }) {
   const id = useId()
-  return <section className="bg-white border border-gray-200 rounded-lg p-4 md:p-5">
-    <h3 className="bg-primary text-white text-center py-2 rounded-lg font-bold mb-4">{title}</h3>
+  return <section className="lpw-card p-6">
+    <h3 className="lpw-section-title mb-4">{sentenceCase(title)}</h3>
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-3">
       {Object.entries(guides).map(([key, info]) => <div key={key}>
         <div className="flex items-center gap-1.5 text-sm font-bold text-gray-600 uppercase mb-1"><label htmlFor={`${id}-${key}`}>{info.titolo}</label><Help info={info} /></div>
