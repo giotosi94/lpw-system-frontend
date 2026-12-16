@@ -2094,88 +2094,248 @@ function BridgeCell({ label, value, autoValue, isOverridden, onChange, onReset, 
   )
 }
 
-const KAIZEN_COLUMN_WIDTHS_KEY = 'lpw_pillar_kaizen_column_widths_v1'
-const KAIZEN_TITLE_MIN_WIDTH = 240
-const KAIZEN_COLUMNS = [
-  { id: 'numero', label: 'Numero', width: 110 },
-  { id: 'titolo', label: 'Titolo', width: null },
-  { id: 'autore', label: 'Autore', width: 190 },
-  { id: 'livello', label: 'Livello', width: 120 },
-  { id: 'stato', label: 'Stato', width: 120 },
-  { id: 'reparto', label: 'Reparto', width: 150 },
-  { id: 'azioni', label: 'Azioni', width: 90, align: 'right' },
+const KZ_WIDTHS_KEY = 'lpw_kaizen_column_widths_v3'
+const KZ_SORT_KEY = 'lpw_kaizen_sort_v1'
+const KZ_MAX_WIDTH = 1000
+const KZ_COLUMNS = [
+  { key: 'numero', label: '#', title: 'Numero', width: 110, min: 80 },
+  { key: 'titolo', label: 'Titolo', width: 340, min: 120 },
+  { key: 'stato', label: 'Stato', width: 110, min: 80 },
+  { key: 'reparto', label: 'Reparto', width: 170, min: 80 },
+  { key: 'linea', label: 'Linea', width: 130, min: 70 },
+  { key: 'aperto', label: 'Aperto da', width: 110, min: 80 },
+  { key: 'creatore', label: 'Creatore', width: 96, min: 70 },
 ]
+const KZ_DEFAULT_WIDTHS = Object.fromEntries(KZ_COLUMNS.map(column => [column.key, column.width]))
+const KZ_STATO_ORDER = ['Aperto', 'In Corso', 'Chiuso', 'Cancelled']
+const kzCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
-function readKaizenColumnWidths() {
+function kzClamp(column, value) {
+  return Math.min(Math.max(Math.round(value), column.min), KZ_MAX_WIDTH)
+}
+
+function kzReadWidths() {
   try {
-    const value = JSON.parse(window.localStorage.getItem(KAIZEN_COLUMN_WIDTHS_KEY))
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const stored = JSON.parse(window.localStorage.getItem(KZ_WIDTHS_KEY) || 'null')
+    if (!stored || typeof stored !== 'object') return { ...KZ_DEFAULT_WIDTHS }
     const widths = {}
-    KAIZEN_COLUMNS.forEach(column => {
-      const width = Number(value[column.id])
-      if (column.width && Number.isFinite(width) && width >= 60) widths[column.id] = Math.min(800, Math.round(width))
+    KZ_COLUMNS.forEach(column => {
+      const value = Number(stored[column.key])
+      widths[column.key] = Number.isFinite(value) ? kzClamp(column, value) : column.width
     })
     return widths
   } catch {
-    return {}
+    return { ...KZ_DEFAULT_WIDTHS }
   }
 }
 
-function KaizenList({ kaizens, pillar }) {
-  const [widths, setWidths] = useState(readKaizenColumnWidths)
-  const widthsRef = useRef(widths)
-  widthsRef.current = widths
+function kzWriteWidths(widths) {
+  try {
+    window.localStorage.setItem(KZ_WIDTHS_KEY, JSON.stringify(widths))
+  } catch {
+    return
+  }
+}
 
-  function saveWidths(value) {
-    try {
-      if (Object.keys(value).length) window.localStorage.setItem(KAIZEN_COLUMN_WIDTHS_KEY, JSON.stringify(value))
-      else window.localStorage.removeItem(KAIZEN_COLUMN_WIDTHS_KEY)
-    } catch {
-      return
+function kzReadSort() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(KZ_SORT_KEY) || 'null')
+    if (saved && KZ_COLUMNS.some(column => column.key === saved.key) && (saved.dir === 'asc' || saved.dir === 'desc')) return saved
+    return null
+  } catch {
+    return null
+  }
+}
+
+function kzWriteSort(sort) {
+  try {
+    if (sort) window.localStorage.setItem(KZ_SORT_KEY, JSON.stringify(sort))
+    else window.localStorage.removeItem(KZ_SORT_KEY)
+  } catch {
+    return
+  }
+}
+
+function kzGiorni(kaizen) {
+  const value = kaizen.data_apertura || kaizen.created_at
+  if (!value) return null
+  const time = new Date(value).getTime()
+  if (!Number.isFinite(time)) return null
+  return Math.floor((Date.now() - time) / 86400000)
+}
+
+function kzSortValue(kaizen, key) {
+  if (key === 'numero') return kaizen.numero || ''
+  if (key === 'titolo') return kaizen.titolo || ''
+  if (key === 'stato') {
+    if (!kaizen.stato) return null
+    const index = KZ_STATO_ORDER.indexOf(kaizen.stato)
+    return index >= 0 ? index : KZ_STATO_ORDER.length
+  }
+  if (key === 'reparto') return kaizen.reparto || ''
+  if (key === 'linea') return kaizen.linea || ''
+  if (key === 'aperto') return kzGiorni(kaizen)
+  if (key === 'creatore') return kaizen.creatore_nome || ''
+  return ''
+}
+
+function kzSort(items, sort) {
+  if (!sort) return items
+  const factor = sort.dir === 'desc' ? -1 : 1
+  return [...items].sort((a, b) => {
+    const va = kzSortValue(a, sort.key)
+    const vb = kzSortValue(b, sort.key)
+    const emptyA = va === null || va === ''
+    const emptyB = vb === null || vb === ''
+    if (emptyA && emptyB) return 0
+    if (emptyA) return 1
+    if (emptyB) return -1
+    if (typeof va === 'number' && typeof vb === 'number') {
+      if (va !== vb) return factor * (va - vb)
+      if (sort.key === 'stato') return factor * kzCollator.compare(a.stato || '', b.stato || '')
+      return 0
     }
-  }
+    return factor * kzCollator.compare(String(va), String(vb))
+  })
+}
 
-  function columnWidth(column) {
-    return widths[column.id] ?? column.width
-  }
+function KzGiorniBadge({ giorni, stato }) {
+  if (giorni === null) return <span className="text-gray-400">—</span>
+  if (stato === 'Chiuso') return <span className="lpw-badge">Chiuso</span>
+  let colorClass = 'lpw-badge-ok'
+  if (giorni > 30) colorClass = 'lpw-badge-danger'
+  else if (giorni > 7) colorClass = 'lpw-badge-warn'
+  const label = giorni === 0 ? 'oggi' : `${giorni} giorni`
+  return <span className={`lpw-badge ${colorClass}`}>{label}</span>
+}
 
-  function startResize(event, column) {
-    if (event.button !== undefined && event.button !== 0) return
-    event.preventDefault()
-    event.stopPropagation()
-    const startX = event.clientX
-    const startWidth = widthsRef.current[column.id] ?? column.width
-    const previousCursor = document.body.style.cursor
+function KzResizeHandle({ label, width, min, onResize, onCommit, onReset }) {
+  const dragRef = useRef(null)
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    if (!dragging) return undefined
     const previousSelect = document.body.style.userSelect
-    document.body.style.cursor = 'col-resize'
+    const previousCursor = document.body.style.cursor
     document.body.style.userSelect = 'none'
-
-    function move(moveEvent) {
-      const next = Math.min(800, Math.max(60, Math.round(startWidth + moveEvent.clientX - startX)))
-      setWidths(prev => (prev[column.id] === next ? prev : { ...prev, [column.id]: next }))
-    }
-
-    function stop() {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-      document.body.style.cursor = previousCursor
+    document.body.style.cursor = 'col-resize'
+    return () => {
       document.body.style.userSelect = previousSelect
-      saveWidths(widthsRef.current)
+      document.body.style.cursor = previousCursor
     }
+  }, [dragging])
 
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+  function finishDrag(event) {
+    if (!dragRef.current) return
+    dragRef.current = null
+    setDragging(false)
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    onCommit()
   }
 
-  function resetWidth(column) {
-    setWidths(prev => {
-      const next = { ...prev }
-      delete next[column.id]
-      saveWidths(next)
-      return next
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Larghezza colonna ${label}`}
+      aria-valuenow={Math.round(width)}
+      aria-valuemin={min}
+      aria-valuemax={KZ_MAX_WIDTH}
+      tabIndex={0}
+      title="Trascina per ridimensionare. Doppio clic per ripristinare."
+      onPointerDown={event => {
+        if (event.button !== undefined && event.button !== 0) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        dragRef.current = { startX: event.clientX, startWidth: width }
+        setDragging(true)
+      }}
+      onPointerMove={event => {
+        if (!dragRef.current) return
+        onResize(dragRef.current.startWidth + event.clientX - dragRef.current.startX, false)
+      }}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onClick={event => event.stopPropagation()}
+      onDoubleClick={event => { event.stopPropagation(); onReset() }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        const step = event.shiftKey ? 40 : 10
+        onResize(width + (event.key === 'ArrowRight' ? step : -step), true)
+      }}
+      className="group absolute top-0 right-0 h-full w-3 z-10 cursor-col-resize touch-none focus:outline-none"
+    >
+      <span className={`absolute right-0 top-3 bottom-3 w-px transition-colors ${dragging ? 'bg-primary' : 'bg-gray-300 group-hover:bg-primary group-focus-visible:bg-primary'}`} />
+    </span>
+  )
+}
+
+function KzSortButton({ column, sort, onToggle }) {
+  const active = sort?.key === column.key
+  const name = column.title || column.label
+  const state = active ? (sort.dir === 'asc' ? 'crescente' : 'decrescente') : 'non ordinata'
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(column.key)}
+      title="Clicca per ordinare"
+      aria-label={`Ordina per ${name}, attualmente ${state}`}
+      className={`flex w-full min-w-0 items-center gap-1 pr-2 text-left font-semibold rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'text-gray-800' : 'hover:text-gray-800'}`}
+    >
+      <span className="truncate">{column.label}</span>
+      <span aria-hidden="true" className={`shrink-0 text-[10px] leading-none ${active ? 'text-primary' : 'text-gray-300'}`}>
+        {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    </button>
+  )
+}
+
+function KaizenList({ kaizens, pillar }) {
+  const [widths, setWidths] = useState(kzReadWidths)
+  const widthsRef = useRef(widths)
+  const [sort, setSort] = useState(kzReadSort)
+  const wrapRef = useRef(null)
+  const [wrapWidth, setWrapWidth] = useState(0)
+
+  useEffect(() => { kzWriteSort(sort) }, [sort])
+
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return undefined
+    const measure = () => setWrapWidth(wrap.clientWidth)
+    measure()
+    if (typeof ResizeObserver !== 'function') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(wrap)
+    return () => observer.disconnect()
+  }, [kaizens.length])
+
+  function toggleSort(key) {
+    setSort(prev => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' }
+      if (prev.dir === 'asc') return { key, dir: 'desc' }
+      return null
     })
+  }
+
+  function resize(key, value, persist) {
+    const column = KZ_COLUMNS.find(item => item.key === key)
+    const next = { ...widthsRef.current, [key]: kzClamp(column, value) }
+    widthsRef.current = next
+    setWidths(next)
+    if (persist) kzWriteWidths(next)
+  }
+
+  function commit() {
+    kzWriteWidths(widthsRef.current)
   }
 
   if (kaizens.length === 0) {
@@ -2188,73 +2348,70 @@ function KaizenList({ kaizens, pillar }) {
     )
   }
 
-  const minTableWidth = KAIZEN_COLUMNS.reduce((sum, column) => sum + (column.width ? columnWidth(column) : KAIZEN_TITLE_MIN_WIDTH), 0)
+  const othersWidth = KZ_COLUMNS.filter(column => column.key !== 'titolo').reduce((sum, column) => sum + widths[column.key], 0)
+  const titoloWidth = Math.max(widths.titolo, wrapWidth - othersWidth)
+  const shown = { ...widths, titolo: titoloWidth }
+  const tableWidth = othersWidth + titoloWidth
+  const sorted = kzSort(kaizens, sort)
 
   return (
     <div className="lpw-card overflow-hidden">
-      <div className="px-4 pt-4">
+      <div className="px-4 pt-4 pb-3">
         <h3 className="lpw-section-title">Kaizen collegati al Pillar {pillar.sigla}</h3>
       </div>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full table-fixed text-sm" style={{ minWidth: `${minTableWidth}px` }}>
+      <div ref={wrapRef} className="overflow-x-auto">
+        <table className="text-sm" style={{ tableLayout: 'fixed', width: tableWidth }}>
           <colgroup>
-            {KAIZEN_COLUMNS.map(column => (
-              <col key={column.id} style={column.width ? { width: `${columnWidth(column)}px` } : undefined} />
-            ))}
+            {KZ_COLUMNS.map(column => <col key={column.key} style={{ width: shown[column.key] }} />)}
           </colgroup>
-          <thead className="bg-background/70 border-y border-warm-border text-xs uppercase text-gray-500">
-            <tr>
-              {KAIZEN_COLUMNS.map(column => (
-                <th key={column.id} className={`relative px-4 py-2 font-semibold ${column.align === 'right' ? 'text-right' : 'text-left'}`}>
-                  <span className="block truncate">{column.label}</span>
-                  {column.width && (
-                    <span
-                      role="separator"
-                      aria-orientation="vertical"
-                      aria-label={`Ridimensiona colonna ${column.label}`}
-                      title="Trascina per ridimensionare, doppio clic per ripristinare"
-                      onPointerDown={event => startResize(event, column)}
-                      onDoubleClick={() => resetWidth(column)}
-                      className="absolute right-0 top-0 z-10 h-full w-2 cursor-col-resize touch-none select-none border-r border-transparent hover:border-primary/40"
-                    />
-                  )}
+          <thead className="bg-background/70">
+            <tr className="text-left text-gray-500 border-y border-warm-border">
+              {KZ_COLUMNS.map(column => (
+                <th
+                  key={column.key}
+                  aria-sort={sort?.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  className="relative px-3 py-4 overflow-visible"
+                >
+                  <KzSortButton column={column} sort={sort} onToggle={toggleSort} />
+                  <KzResizeHandle
+                    label={column.title || column.label}
+                    width={shown[column.key]}
+                    min={column.min}
+                    onResize={(value, persist) => resize(column.key, value, persist)}
+                    onCommit={commit}
+                    onReset={() => resize(column.key, column.width, true)}
+                  />
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {kaizens.map(k => {
-              const livello = k.livello || (k.tipo?.includes('Major') ? 'Major' : k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
-              const livelloColor = livello === 'Major' ? 'bg-purple-100 text-purple-700' : livello === 'Standard' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'
-              const statoColor = k.stato === 'Aperto' ? 'bg-blue-100 text-blue-700' : k.stato === 'In Corso' ? 'bg-yellow-100 text-yellow-700' : 'bg-green-100 text-green-700'
-              return (
-                <tr key={k._id} className="border-b border-warm-border last:border-b-0 hover:bg-background/60">
-                  <td className="px-4 py-2 font-mono text-xs text-primary font-bold">
-                    <span className="block truncate" title={k.numero}>{k.numero}</span>
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className="block truncate" title={k.titolo}>{k.titolo}</span>
-                  </td>
-                  <td className="px-4 py-2 overflow-hidden">
-                    <div className="flex min-w-0">
-                      <UserInitials name={k.creatore_nome} />
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 overflow-hidden">
-                    <span className={`inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-xs ${livelloColor}`} title={livello}>{livello}</span>
-                  </td>
-                  <td className="px-4 py-2 overflow-hidden">
-                    <span className={`inline-block max-w-full truncate align-middle px-2 py-0.5 rounded-full text-xs ${statoColor}`} title={k.stato}>{k.stato}</span>
-                  </td>
-                  <td className="px-4 py-2 text-xs text-gray-600">
-                    <span className="block truncate" title={k.reparto || ''}>{k.reparto || '—'}</span>
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <Link to={`/kaizen/${k._id}`} className="text-primary hover:underline text-xs whitespace-nowrap">Apri →</Link>
-                  </td>
-                </tr>
-              )
-            })}
+            {sorted.map(k => (
+              <tr key={k._id} className="border-t border-warm-border hover:bg-background/60">
+                <td className="px-3 py-4 overflow-hidden">
+                  <Link to={`/kaizen/${k._id}`} title={k.numero} className="block truncate text-primary font-mono hover:underline">
+                    {k.numero}
+                  </Link>
+                </td>
+                <td className="px-3 py-4 font-medium overflow-hidden">
+                  <Link to={`/kaizen/${k._id}`} title={k.titolo} className="break-words hover:text-primary" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.titolo}</Link>
+                </td>
+                <td className="px-3 py-4 overflow-hidden">
+                  <span className={`lpw-badge inline-block max-w-full truncate align-middle whitespace-nowrap ${
+                    k.stato === 'Aperto' ? 'lpw-badge-info' :
+                    k.stato === 'In Corso' ? 'lpw-badge-warn' :
+                    k.stato === 'Chiuso' ? '' :
+                    'lpw-badge-ok'
+                  }`}>{k.stato}</span>
+                </td>
+                <td className="px-3 py-4 text-xs truncate" title={k.reparto || ''}>{k.reparto || '—'}</td>
+                <td className="px-3 py-4 text-xs truncate" title={k.linea || ''}>{k.linea || '—'}</td>
+                <td className="px-3 py-4 whitespace-nowrap overflow-hidden">
+                  <KzGiorniBadge giorni={kzGiorni(k)} stato={k.stato} />
+                </td>
+                <td className="px-3 py-4"><UserInitials name={k.creatore_nome} /></td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
