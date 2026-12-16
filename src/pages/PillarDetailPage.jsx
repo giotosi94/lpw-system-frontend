@@ -17,6 +17,7 @@ import UserInitials from '../components/UserInitials'
 import KaizenGantMasterPlan from '../components/kaizen/KaizenGantMasterPlan'
 import StoricoAnalisiModal from '../components/pillar/StoricoAnalisiModal'
 import HoshinKpiTab from '../components/pillar/HoshinKpiTab'
+import PillarKpiTable from '../components/pillar/PillarKpiTable'
 
 function readableColor(value) {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(value || '').trim())
@@ -81,6 +82,7 @@ export default function PillarDetailPage() {
     { id: 'action_plan', label: 'Action Plan' },
     { id: 'skill_matrix', label: 'Skill Matrix' },
     { id: 'maturity', label: 'Maturity Grid' },
+    { id: 'kpi_kai', label: 'KPI / KAI' },
     { id: 'hoshin', label: 'KPI Hoshin' },
     ...(pillar.kpi_management_enabled !== false ? [{ id: 'kpi', label: `5 Step KPI (${stepsCompleted}/${stepsTotal})` }] : []),
     ...(pillar.mp_info_enabled ? [{ id: 'mp_info', label: 'MP Info' }] : []),
@@ -115,6 +117,7 @@ export default function PillarDetailPage() {
       {activeTab === 'mp_info' && pillar.mp_info_enabled && <MpInfoPanel pillar={pillar} />}
       {activeTab === 'anagrafica' && <AnagraficaTab key={pillar._id} pillar={pillar} color={color} onSaved={loadAll} />}
       {activeTab === 'kpi' && pillar.kpi_management_enabled !== false && <KpiManagementTab pillar={pillar} color={color} onSaved={loadAll} />}
+      {activeTab === 'kpi_kai' && <PillarKpiTable key={pillar._id} pillar={pillar} />}
       {activeTab === 'hoshin' && <HoshinKpiTab pillar={pillar} focusId={searchParams.get('kpi')} />}
       {activeTab === 'masterplan' && <MasterPlanTab pillar={pillar} />}
       {activeTab === 'kaizen' && <KaizenList kaizens={kaizens} pillar={pillar} />}
