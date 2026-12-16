@@ -4,9 +4,9 @@ import api from '../../../../services/api'
 import ImageUpload from '../../../ImageUpload'
 import ActionPlanFormShared from '../../../ActionPlanFormShared'
 import KaizenAzioniList from '../../../kaizen/KaizenAzioniList'
-import OplNativaModal from '../../../opl/OplNativaModal'
 import OplImportModal from '../../../opl/OplImportModal'
-import { OplChoiceModal, SopUploadModal, PreviewModal, readUser } from '../../../../pages/DocumentiPage'
+import SopImportModal from '../../../opl/SopImportModal'
+import { OplChoiceModal, PreviewModal, readUser } from '../../../../pages/DocumentiPage'
 
 const SAVE_DELAY = 800
 
@@ -459,7 +459,7 @@ export default function BasicConditions({ stepData, onChange, major, allStepsDat
   const startCreate = (id, titolo) => {
     const user = readUser()
     const isAdmin = ADMIN_ROLES.includes(String(user.role || user.ruolo || '').toLowerCase())
-    setCreating({ id, titolo: titolo || '', mode: isAdmin ? 'choice' : 'nativa' })
+    setCreating({ id, titolo: titolo || '', mode: isAdmin ? 'choice' : 'sop' })
   }
 
   const handleCreated = async createdId => {
@@ -467,8 +467,11 @@ export default function BasicConditions({ stepData, onChange, major, allStepsDat
     setCreating(null)
     const loaded = await loadDocuments()
     if (!current || !createdId) return
-    const doc = (loaded || []).find(item => item._id === createdId)
-    if (doc) addDocument(current.id, doc)
+    const ids = Array.isArray(createdId) ? createdId : [createdId]
+    ids.forEach(id => {
+      const doc = (loaded || []).find(item => item._id === id)
+      if (doc) addDocument(current.id, doc)
+    })
   }
 
   const openDocument = async id => {
@@ -657,13 +660,9 @@ export default function BasicConditions({ stepData, onChange, major, allStepsDat
       {creating?.mode === 'choice' && (
         <OplChoiceModal
           onClose={() => setCreating(null)}
-          onCreate={() => setCreating(current => ({ ...current, mode: 'nativa' }))}
           onImport={() => setCreating(current => ({ ...current, mode: 'import' }))}
           onSop={() => setCreating(current => ({ ...current, mode: 'sop' }))}
         />
-      )}
-      {creating?.mode === 'nativa' && (
-        <OplNativaModal initial={createInitial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?._id)} />
       )}
       {creating?.mode === 'import' && (
         <OplImportModal
@@ -672,7 +671,7 @@ export default function BasicConditions({ stepData, onChange, major, allStepsDat
         />
       )}
       {creating?.mode === 'sop' && (
-        <SopUploadModal initial={createInitial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?.id)} />
+        <SopImportModal initial={createInitial} onClose={() => setCreating(null)} onImported={created => (created?.length ? handleCreated(created.map(item => item.id)) : loadDocuments())} />
       )}
       {previewDoc && <PreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
               {apDraft && <ActionPlanFormShared
