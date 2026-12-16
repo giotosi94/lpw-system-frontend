@@ -29,17 +29,19 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
   const [selezione, setSelezione] = useState([])
   const [modo, setModo] = useState('aggiungi')
   const [aggiornaConfig, setAggiornaConfig] = useState(true)
+  const [includiNascoste, setIncludiNascoste] = useState(false)
   const [trascina, setTrascina] = useState(false)
   const [occupato, setOccupato] = useState(false)
   const inputRef = useRef(null)
 
-  async function analizza(selected, foglio) {
+  async function analizza(selected, foglio, includi = false) {
     setErrore('')
     setFase('analisi')
     try {
       const formData = new FormData()
       formData.append('file', selected)
       if (foglio) formData.append('foglio', foglio)
+      if (includi) formData.append('includi_nascoste', 'true')
       const res = await api.post(`/pillars/${pillarId}/kpi-table/import/analyze`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 120000,
@@ -49,6 +51,7 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
       setAnalisi(res.data)
       setSelezione(res.data.righe.map(() => true))
       setAggiornaConfig(diversa)
+      setIncludiNascoste(includi)
       setFase('anteprima')
     } catch (err) {
       setErrore(errorText(err, 'Impossibile leggere il file. Riprova.'))
@@ -64,7 +67,8 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
     }
     setFile(selected)
     setAnalisi(null)
-    analizza(selected, null)
+    setIncludiNascoste(false)
+    analizza(selected, null, false)
   }
 
   async function scaricaExcel() {
@@ -174,7 +178,7 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
           >
             <Upload className="mx-auto text-gray-400 mb-2" size={40} aria-hidden="true" />
             <p className="font-semibold">Trascina qui il file Excel oppure clicca per sceglierlo</p>
-            <p className="text-sm text-gray-500 mt-1">.xlsx, massimo 5 MB</p>
+            <p className="text-sm text-gray-500 mt-1">.xlsx, massimo 15 MB</p>
             <input ref={inputRef} type="file" accept=".xlsx,.xlsm" aria-label="File Excel" className="hidden" onChange={event => { scegli(event.target.files && event.target.files[0]); event.target.value = '' }} />
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -200,7 +204,7 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
                 <select
                   aria-label="Foglio da importare"
                   value={analisi.foglio}
-                  onChange={event => analizza(file, event.target.value)}
+                  onChange={event => analizza(file, event.target.value, includiNascoste)}
                   className="min-w-[18rem] max-w-full flex-1 border rounded-lg px-3 py-2 text-sm bg-white"
                 >
                   {fogliKpi.length > 0 && (
@@ -224,6 +228,15 @@ export default function PillarKpiImport({ pillarId, pillar, config, righeAttuali
           <div className="text-sm">
             <strong>{analisi.righe.length}</strong> indicatori trovati nel foglio <strong>«{analisi.foglio}»</strong>
           </div>
+          {analisi.nascoste > 0 && (
+            <label className="flex items-start gap-2 rounded-lg border border-warm-border p-3 text-sm">
+              <input type="checkbox" checked={includiNascoste} onChange={event => analizza(file, analisi.foglio, event.target.checked)} className="mt-1" />
+              <span>
+                Includi {analisi.nascoste === 1 ? 'la riga nascosta' : `le ${analisi.nascoste} righe nascoste`} del foglio
+                <span className="block text-xs text-gray-500">In Excel {analisi.nascoste === 1 ? 'è nascosta' : 'sono nascoste'}: se sono KPI veri, spunta per importarle. Compariranno nell’anteprima con un avviso.</span>
+              </span>
+            </label>
+          )}
 
           <div className="rounded-lg border border-warm-border bg-background/40 p-3 space-y-2 text-sm">
             <div><span className="text-gray-500">Nel file:</span> {configDescrizione(configFinale())}{CHIAVI_CONFIG.some(key => rilevata[key] === null || rilevata[key] === undefined) && <span className="text-xs text-gray-500"> (dove il file non lo dice, uso le impostazioni attuali)</span>}</div>
