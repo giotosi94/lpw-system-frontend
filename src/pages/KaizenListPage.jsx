@@ -9,7 +9,6 @@ import { usePagePermissions } from '../context/pagePermissions'
 import UserPicker from '../components/UserPicker'
 import UserInitials from '../components/UserInitials'
 
-
 const TIPOLOGIE_KAIZEN = [
   { value: 'Quick', label: 'Quick Kaizen', desc: 'Risoluzione rapida (1-3 giorni)' },
   { value: 'Standard', label: 'Standard Kaizen', desc: 'Progetto strutturato (1-4 settimane)' },
@@ -23,9 +22,9 @@ const INITIAL_KAIZEN = {
   reparto: '',
   linea: '',
   macchina: '',
-    tipo_perdita: '',
-    perdita: '',
-pillar_id: '',
+  tipo_perdita: '',
+  perdita: '',
+  pillar_id: '',
   dashboard_id: '',
   dashboard_nome: '',
   team_leader_id: null,
@@ -50,7 +49,7 @@ const INITIAL_FILTERS = {
   creatore_nome: '',
   team_leader_id: null,
   team_leader_nome: '',
-  view: 'all',  // 'all' | 'mine' | 'old30'
+  view: 'all',
 }
 
 function giorniDaApertura(dataApertura) {
@@ -68,11 +67,11 @@ function annoCreazione(kaizen) {
 function GiorniBadge({ giorni, stato }) {
   if (giorni === null) return <span className="text-gray-400">—</span>
   if (stato === 'Chiuso') return <span className="lpw-badge">Chiuso</span>
-      let colorClass = 'lpw-badge-ok'
-    if (giorni > 30) colorClass = 'lpw-badge-danger'
-    else if (giorni > 7) colorClass = 'lpw-badge-warn'
-    const label = giorni === 0 ? 'oggi' : `${giorni} giorni`
-    return <span className={`lpw-badge ${colorClass}`}>{label}</span>
+  let colorClass = 'lpw-badge-ok'
+  if (giorni > 30) colorClass = 'lpw-badge-danger'
+  else if (giorni > 7) colorClass = 'lpw-badge-warn'
+  const label = giorni === 0 ? 'oggi' : `${giorni} giorni`
+  return <span className={`lpw-badge ${colorClass}`}>{label}</span>
 }
 
 function FilterChip({ active, onClick, label }) {
@@ -186,7 +185,6 @@ function SearchableMultiSelect({ title, field, options, filters, setFilters, dis
   )
 }
 
-
 function macchineDiLinea(linea) {
   const trovate = []
   const viste = new Set()
@@ -219,6 +217,7 @@ function perditeDiCategoria(perdite, categorie, categoriaLabel) {
 const CHECK_COLUMN_WIDTH = 44
 const COLUMN_MAX_WIDTH = 1000
 const COLUMN_STORAGE_KEY = 'lpw_kaizen_column_widths_v3'
+const SORT_STORAGE_KEY = 'lpw_kaizen_sort_v1'
 const TABLE_COLUMNS = [
   { key: 'numero', label: '#', title: 'Numero', width: 110, min: 80 },
   { key: 'titolo', label: 'Titolo', width: 340, min: 120 },
@@ -230,6 +229,8 @@ const TABLE_COLUMNS = [
 ]
 const DEFAULT_COLUMN_WIDTHS = Object.fromEntries(TABLE_COLUMNS.map(column => [column.key, column.width]))
 const DEFAULT_TABLE_WIDTH = TABLE_COLUMNS.reduce((sum, column) => sum + column.width, CHECK_COLUMN_WIDTH)
+const STATO_ORDER = ['Aperto', 'In Corso', 'Chiuso', 'Cancelled']
+const sortCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 function clampColumnWidth(column, value) {
   return Math.min(Math.max(Math.round(value), column.min), COLUMN_MAX_WIDTH)
@@ -255,8 +256,65 @@ function writeStoredColumnWidths(widths) {
   try {
     window.localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(widths))
   } catch {
-    /* preferenza non salvabile: le larghezze restano valide per la sessione */
+    return
   }
+}
+
+function readStoredSort() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SORT_STORAGE_KEY) || 'null')
+    if (saved && TABLE_COLUMNS.some(column => column.key === saved.key) && (saved.dir === 'asc' || saved.dir === 'desc')) return saved
+    return null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredSort(sort) {
+  try {
+    if (sort) window.localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify(sort))
+    else window.localStorage.removeItem(SORT_STORAGE_KEY)
+  } catch {
+    return
+  }
+}
+
+function sortValue(kaizen, key) {
+  if (key === 'numero') return kaizen.numero || ''
+  if (key === 'titolo') return kaizen.titolo || ''
+  if (key === 'stato') {
+    if (!kaizen.stato) return null
+    const index = STATO_ORDER.indexOf(kaizen.stato)
+    return index >= 0 ? index : STATO_ORDER.length
+  }
+  if (key === 'reparto') return kaizen.reparto || ''
+  if (key === 'linea') return kaizen.linea || ''
+  if (key === 'aperto') {
+    const giorni = giorniDaApertura(kaizen.data_apertura)
+    return Number.isFinite(giorni) ? giorni : null
+  }
+  if (key === 'creatore') return kaizen.creatore_nome || ''
+  return ''
+}
+
+function sortKaizens(items, sort) {
+  if (!sort) return items
+  const factor = sort.dir === 'desc' ? -1 : 1
+  return [...items].sort((a, b) => {
+    const va = sortValue(a, sort.key)
+    const vb = sortValue(b, sort.key)
+    const emptyA = va === null || va === ''
+    const emptyB = vb === null || vb === ''
+    if (emptyA && emptyB) return 0
+    if (emptyA) return 1
+    if (emptyB) return -1
+    if (typeof va === 'number' && typeof vb === 'number') {
+      if (va !== vb) return factor * (va - vb)
+      if (sort.key === 'stato') return factor * sortCollator.compare(a.stato || '', b.stato || '')
+      return 0
+    }
+    return factor * sortCollator.compare(String(va), String(vb))
+  })
 }
 
 function ColumnResizeHandle({ label, width, min, onResize, onCommit, onReset }) {
@@ -310,7 +368,8 @@ function ColumnResizeHandle({ label, width, min, onResize, onCommit, onReset }) 
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
       onLostPointerCapture={finishDrag}
-      onDoubleClick={onReset}
+      onClick={event => event.stopPropagation()}
+      onDoubleClick={event => { event.stopPropagation(); onReset() }}
       onKeyDown={event => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
@@ -321,6 +380,26 @@ function ColumnResizeHandle({ label, width, min, onResize, onCommit, onReset }) 
     >
       <span className={`absolute right-0 top-3 bottom-3 w-px transition-colors ${dragging ? 'bg-primary' : 'bg-gray-300 group-hover:bg-primary group-focus-visible:bg-primary'}`} />
     </span>
+  )
+}
+
+function SortHeaderButton({ column, sort, onToggle }) {
+  const active = sort?.key === column.key
+  const name = column.title || column.label
+  const state = active ? (sort.dir === 'asc' ? 'crescente' : 'decrescente') : 'non ordinata'
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(column.key)}
+      title="Clicca per ordinare"
+      aria-label={`Ordina per ${name}, attualmente ${state}`}
+      className={`flex w-full min-w-0 items-center gap-1 pr-2 text-left font-semibold rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'text-gray-800' : 'hover:text-gray-800'}`}
+    >
+      <span className="truncate">{column.label}</span>
+      <span aria-hidden="true" className={`shrink-0 text-[10px] leading-none ${active ? 'text-primary' : 'text-gray-300'}`}>
+        {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    </button>
   )
 }
 
@@ -340,19 +419,20 @@ export default function KaizenListPage() {
       setSearchParams({}, { replace: true })
     }
   }, [searchParams, setSearchParams])
+
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [showFilters, setShowFilters] = useState(false)
   const storedColumnWidths = useRef(readStoredColumnWidths())
   const [columnWidths, setColumnWidths] = useState(() => storedColumnWidths.current || DEFAULT_COLUMN_WIDTHS)
   const columnWidthsRef = useRef(columnWidths)
   const tableWrapRef = useRef(null)
+  const [sort, setSort] = useState(readStoredSort)
   const [dashboards, setDashboards] = useState([])
   const [routes, setRoutes] = useState([])
   const [routeError, setRouteError] = useState('')
-
   const { configs } = useAllConfigurations()
   const perditeKaizen = usePerditeKaizen()
-const { pillars } = usePillars()
+  const { pillars } = usePillars()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const { canViewKaizenType } = usePagePermissions()
@@ -365,10 +445,22 @@ const { pillars } = usePillars()
       setNewKaizen(current => ({ ...current, tipo: tipologieConsentite[0].value }))
     }
   }, [showModal, newKaizen.tipo, tipologieConsentite.length])
-  const [selected, setSelected] = useState(new Set())
 
-  // Reparti per form e filtri
+  useEffect(() => {
+    writeStoredSort(sort)
+  }, [sort])
+
+  function toggleSort(key) {
+    setSort(prev => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' }
+      if (prev.dir === 'asc') return { key, dir: 'desc' }
+      return null
+    })
+  }
+
+  const [selected, setSelected] = useState(new Set())
   const [reparti, setReparti] = useState([])
+
   useEffect(() => {
     api.get('/reparti/').then(res => setReparti(res.data || [])).catch(() => setReparti([]))
     api.get('/dashboards/').then(res => setDashboards(res.data || [])).catch(() => setDashboards([]))
@@ -386,7 +478,6 @@ const { pillars } = usePillars()
     }
   }
 
-  // Linee/Macchine per FORM (in base al reparto del nuovo Kaizen)
   const lineeFormDisponibili = useMemo(() => {
     if (!newKaizen.reparto) return []
     const rep = reparti.find(r => r.nome === newKaizen.reparto)
@@ -438,12 +529,14 @@ const { pillars } = usePillars()
   }, [anniDisponibili])
 
   const repartiFilterDisponibili = useMemo(() => reparti.filter(r => r.attivo !== false), [reparti])
+
   const lineeFilterDisponibili = useMemo(() => {
     return repartiFilterDisponibili
       .filter(r => filters.reparto.length === 0 || filters.reparto.includes(r.nome))
       .flatMap(r => r.linee || [])
       .filter((linea, index, array) => linea.attivo !== false && array.findIndex(item => item.nome === linea.nome) === index)
   }, [filters.reparto, repartiFilterDisponibili])
+
   const macchineFilterDisponibili = useMemo(() => {
     return lineeFilterDisponibili
       .filter(l => filters.linea.length === 0 || filters.linea.includes(l.nome))
@@ -454,58 +547,53 @@ const { pillars } = usePillars()
   function handleRepartoChange(nuovoReparto) {
     setNewKaizen(k => ({ ...k, reparto: nuovoReparto, linea: '', macchina: '' }))
   }
+
   function handleLineaChange(nuovaLinea) {
     setNewKaizen(k => ({ ...k, linea: nuovaLinea, macchina: '' }))
   }
 
   useEffect(() => { loadKaizens() }, [])
 
-const loadKaizens = async () => {
-  const [kaizensResult] = await Promise.allSettled([
-    api.get('/kaizens/'),
-  ])
-  const majorsResult = { status: 'fulfilled', value: { data: [] } }
-
-  const kaizensClassici =
-    kaizensResult.status === 'fulfilled'
-      ? (kaizensResult.value.data || []).map(item => ({
-          ...item,
-          entity_type: 'kaizen',
-        }))
-      : []
-
-const majorKaizens =
-  majorsResult.status === 'fulfilled'
-    ? (majorsResult.value.data || []).map(item => ({
-        ...item,
-        entity_type: 'major_kaizen',
-        livello: 'Major',
-        tipo: 'Major Kaizen',
-        data_apertura: item.data_inizio || item.created_at,
-        creatore_nome:
-          item.creatore_nome ||
-          item.ruoli_progetto?.project_leader?.nome ||
-          item.ruoli_progetto?.sponsor?.nome ||
-          '',
-      }))
-    : []
-
-  if (kaizensResult.status === 'rejected') {
-    console.error('Errore caricamento Quick e Standard:', kaizensResult.reason)
+  const loadKaizens = async () => {
+    const [kaizensResult] = await Promise.allSettled([
+      api.get('/kaizens/'),
+    ])
+    const majorsResult = { status: 'fulfilled', value: { data: [] } }
+    const kaizensClassici =
+      kaizensResult.status === 'fulfilled'
+        ? (kaizensResult.value.data || []).map(item => ({
+            ...item,
+            entity_type: 'kaizen',
+          }))
+        : []
+    const majorKaizens =
+      majorsResult.status === 'fulfilled'
+        ? (majorsResult.value.data || []).map(item => ({
+            ...item,
+            entity_type: 'major_kaizen',
+            livello: 'Major',
+            tipo: 'Major Kaizen',
+            data_apertura: item.data_inizio || item.created_at,
+            creatore_nome:
+              item.creatore_nome ||
+              item.ruoli_progetto?.project_leader?.nome ||
+              item.ruoli_progetto?.sponsor?.nome ||
+              '',
+          }))
+        : []
+    if (kaizensResult.status === 'rejected') {
+      console.error('Errore caricamento Quick e Standard:', kaizensResult.reason)
+    }
+    if (majorsResult.status === 'rejected') {
+      console.error('Errore caricamento Major:', majorsResult.reason)
+    }
+    const tuttiKaizen = [...kaizensClassici, ...majorKaizens].sort((a, b) => {
+      const dataA = new Date(a.created_at || a.data_apertura || 0).getTime()
+      const dataB = new Date(b.created_at || b.data_apertura || 0).getTime()
+      return dataB - dataA
+    })
+    setKaizens(tuttiKaizen)
   }
-
-  if (majorsResult.status === 'rejected') {
-    console.error('Errore caricamento Major:', majorsResult.reason)
-  }
-
-  const tuttiKaizen = [...kaizensClassici, ...majorKaizens].sort((a, b) => {
-    const dataA = new Date(a.created_at || a.data_apertura || 0).getTime()
-    const dataB = new Date(b.created_at || b.data_apertura || 0).getTime()
-    return dataB - dataA
-  })
-
-  setKaizens(tuttiKaizen)
-}
 
   const toggleSelect = (id) => {
     setSelected(prev => {
@@ -525,20 +613,17 @@ const majorKaizens =
 
   const archiviaSelezionati = async () => {
     if (selected.size === 0) return
-
     const contieneMajor = kaizens.some(
       item =>
         selected.has(item._id) &&
         item.entity_type === 'major_kaizen'
     )
-
     if (contieneMajor) {
       alert(
         'I Major Kaizen non possono ancora essere archiviati. Seleziona soltanto Quick e Standard oppure usa Elimina.'
       )
       return
     }
-
     if (!confirm(`Archiviare ${selected.size} kaizen?\n\nNon verranno eliminati: restano salvati e li ritrovi nella vista "Archiviati".`)) return
     try {
       await Promise.all([...selected].map(id => api.put(`/kaizens/${id}`, { archiviato: true })))
@@ -562,18 +647,14 @@ const majorKaizens =
 
   const eliminaSelezionati = async () => {
     if (selected.size === 0) return
-
     const elementiSelezionati = kaizens.filter(item =>
       selected.has(item._id)
     )
-
     const majorSelezionati = elementiSelezionati.filter(
       item => item.entity_type === 'major_kaizen'
     ).length
-
     const kaizenClassiciSelezionati =
       elementiSelezionati.length - majorSelezionati
-
     const dettaglio = [
       kaizenClassiciSelezionati > 0
         ? `${kaizenClassiciSelezionati} Quick/Standard`
@@ -584,7 +665,6 @@ const majorKaizens =
     ]
       .filter(Boolean)
       .join(' e ')
-
     if (
       !confirm(
         `ELIMINARE ${dettaglio}?\n\nQuesta azione non può essere annullata dalla Kaizen List.`
@@ -592,18 +672,15 @@ const majorKaizens =
     ) {
       return
     }
-
     try {
       await Promise.all(
         elementiSelezionati.map(item => {
           if (item.entity_type === 'major_kaizen') {
             return api.delete(`/major-kaizen/${item._id}`)
           }
-
           return api.delete(`/kaizens/${item._id}`)
         })
       )
-
       setSelected(new Set())
       await loadKaizens()
     } catch (err) {
@@ -619,38 +696,35 @@ const majorKaizens =
     if (!newKaizen.titolo.trim()) return alert('Inserisci un titolo')
     if (!newKaizen.tipo) return alert('Seleziona una tipologia Kaizen')
     if (!tipoVisibile(newKaizen.tipo)) return alert('Tipologia Kaizen non abilitata per il tuo ruolo')
-
     if (newKaizen.tipo === 'Major') {
-  if (!newKaizen.route_id) return alert('Seleziona una tipologia di progetto (Route)')
-
-  const selectedPillar = pillars.find(
-    pillar => pillar._id === newKaizen.pillar_id
-  )
-
-  try {
-    const payloadMajor = {
-      titolo: newKaizen.titolo,
-      route_id: newKaizen.route_id,
-      creatore_id: user?.id || null,
-      creatore_nome:
-        user?.full_name ||
-        user?.username ||
-        'Default User',
-      reparto: newKaizen.reparto || null,
-      linea: newKaizen.linea || null,
-      macchina: newKaizen.macchina || null,
-      pillar_id: selectedPillar?._id || null,
-      pillar_sigla: selectedPillar?.sigla || null,
-      pillar_label:
-        selectedPillar?.label ||
-        selectedPillar?.nome ||
-        selectedPillar?.titolo ||
-        null,
-      dashboard_id: newKaizen.dashboard_id || null,
-      dashboard_nome: newKaizen.dashboard_nome || null,
-      project_leader: newKaizen.team_leader_id ? { id: newKaizen.team_leader_id, nome: newKaizen.team_leader_nome } : null,
-      team_members: (newKaizen.team_members_data || []).map(member => ({ id: member.id, nome: member.name })),
-    }
+      if (!newKaizen.route_id) return alert('Seleziona una tipologia di progetto (Route)')
+      const selectedPillar = pillars.find(
+        pillar => pillar._id === newKaizen.pillar_id
+      )
+      try {
+        const payloadMajor = {
+          titolo: newKaizen.titolo,
+          route_id: newKaizen.route_id,
+          creatore_id: user?.id || null,
+          creatore_nome:
+            user?.full_name ||
+            user?.username ||
+            'Default User',
+          reparto: newKaizen.reparto || null,
+          linea: newKaizen.linea || null,
+          macchina: newKaizen.macchina || null,
+          pillar_id: selectedPillar?._id || null,
+          pillar_sigla: selectedPillar?.sigla || null,
+          pillar_label:
+            selectedPillar?.label ||
+            selectedPillar?.nome ||
+            selectedPillar?.titolo ||
+            null,
+          dashboard_id: newKaizen.dashboard_id || null,
+          dashboard_nome: newKaizen.dashboard_nome || null,
+          project_leader: newKaizen.team_leader_id ? { id: newKaizen.team_leader_id, nome: newKaizen.team_leader_nome } : null,
+          team_members: (newKaizen.team_members_data || []).map(member => ({ id: member.id, nome: member.name })),
+        }
         const resMajor = await api.post('/major-kaizen/', payloadMajor)
         setShowModal(false)
         setNewKaizen(INITIAL_KAIZEN)
@@ -665,15 +739,12 @@ const majorKaizens =
       }
       return
     }
-
     try {
       const { team_members_data, ...formClean } = newKaizen
-
       let team_leader_id = newKaizen.team_leader_id
       let team_leader_nome = newKaizen.team_leader_nome
       let team_members_ids = newKaizen.team_members_ids
       let team_members_nomi = newKaizen.team_members_nomi
-
       if (newKaizen.tipo === 'Quick') {
         if (!team_leader_id && user?.id) {
           team_leader_id = user.id
@@ -684,7 +755,6 @@ const majorKaizens =
           team_members_nomi = [user.full_name || user.username || '']
         }
       }
-
       const payload = {
         ...formClean,
         livello: newKaizen.tipo,
@@ -696,9 +766,7 @@ const majorKaizens =
         team_members_ids,
         team_members_nomi,
       }
-
       const res = await api.post('/kaizens/', payload)
-
       if (newKaizen.pillar_id && res.data?.id) {
         try {
           await api.post(`/pillars/${newKaizen.pillar_id}/link-kaizen`, {
@@ -710,7 +778,6 @@ const majorKaizens =
           console.warn('Link pillar fallito (ma kaizen creato):', linkErr)
         }
       }
-
       const fromDashboard = newKaizen.dashboard_id
       setShowModal(false)
       setNewKaizen(INITIAL_KAIZEN)
@@ -727,7 +794,6 @@ const majorKaizens =
     }
   }
 
-  // Conteggio filtri attivi (esclude search)
   const activeFiltersCount = useMemo(() => {
     return Object.entries(filters).filter(([k, v]) => {
       if (k === 'search') return false
@@ -753,7 +819,6 @@ const majorKaizens =
     setFilters({ ...INITIAL_FILTERS, search: filters.search })
   }
 
-  // Filtraggio kaizen
   const filtered = useMemo(() => {
     return kaizens.filter(k => {
       const tipoConsentito =
@@ -762,48 +827,27 @@ const majorKaizens =
           : k.livello ||
             (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
       if (!canViewKaizenType(tipoConsentito)) return false
-      // Search
       const matchSearch = !filters.search ||
         k.titolo?.toLowerCase().includes(filters.search.toLowerCase()) ||
         k.numero?.toLowerCase().includes(filters.search.toLowerCase())
-
-      // Tipo
       const tipoNormalizzato =
-  k.entity_type === 'major_kaizen'
-    ? 'Major'
-    : k.livello ||
-      (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
+        k.entity_type === 'major_kaizen'
+          ? 'Major'
+          : k.livello ||
+            (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
       const matchTipo = filters.tipo.length === 0 || filters.tipo.includes(tipoNormalizzato)
-
-      // Anno di creazione
       const matchAnno = filters.anno.length === 0 || filters.anno.includes(annoCreazione(k))
-
-      // Stato
       const matchStato = filters.stato.length === 0 || filters.stato.includes(k.stato)
-
-      // Pillar
       const matchPillar = filters.pillar_id.length === 0 || filters.pillar_id.includes(k.pillar_id)
-
-      // Categoria perdita
       const matchCategoria = filters.categoria_perdita.length === 0 ||
         filters.categoria_perdita.includes(k.tipo_perdita) ||
         filters.categoria_perdita.includes(k.categoria)
-
-      // Reparto / Linea / Macchina
       const matchReparto = filters.reparto.length === 0 || filters.reparto.includes(k.reparto)
       const matchLinea = filters.linea.length === 0 || filters.linea.includes(k.linea)
       const matchMacchina = filters.macchina.length === 0 || filters.macchina.includes(k.macchina)
-
-      // Dashboard (Meeting)
       const matchDashboard = filters.dashboard_id.length === 0 || filters.dashboard_id.includes(k.dashboard_id)
-
-      // Creatore
       const matchCreatore = !filters.creatore_id || k.creatore_id === filters.creatore_id
-
-      // Team Leader
       const matchLeader = !filters.team_leader_id || k.team_leader_id === filters.team_leader_id
-
-      // View
       let matchView = true
       if (filters.view === 'mine') {
         matchView = k.creatore_id === user?.id ||
@@ -813,14 +857,14 @@ const majorKaizens =
         const g = giorniDaApertura(k.data_apertura)
         matchView = g !== null && g > 30 && k.stato !== 'Chiuso'
       }
-
       const matchArchive = filters.view === 'archived' ? k.archiviato === true : k.archiviato !== true
-
       return matchSearch && matchTipo && matchAnno && matchStato && matchPillar && matchCategoria &&
              matchReparto && matchLinea && matchMacchina && matchDashboard &&
              matchCreatore && matchLeader && matchView && matchArchive
     })
   }, [kaizens, filters, user, canViewKaizenType])
+
+  const sortedKaizens = useMemo(() => sortKaizens(filtered, sort), [filtered, sort])
 
   return (
     <div>
@@ -918,8 +962,8 @@ const majorKaizens =
               <SearchableMultiSelect title="Macchina" field="macchina" options={macchineFilterDisponibili.map(item => ({ value: item.nome, label: item.nome }))} filters={filters} setFilters={setFilters} disabled={filters.linea.length === 0} disabledText="Macchina (scegli linea)" />
               <SearchableMultiSelect title="Meeting" field="dashboard_id" options={dashboards.map(item => ({ value: item._id, label: item.nome || item.label || item.titolo || 'Meeting' }))} filters={filters} setFilters={setFilters} />
               <SearchableMultiSelect title="Anno di creazione" field="anno" options={anniDisponibili.map(anno => ({ value: anno, label: anno }))} filters={filters} setFilters={setFilters} />
-              <div className="min-w-0"><div className="text-xs text-gray-500 mb-1">Creatore</div><UserPicker value={filters.creatore_id ? { id: filters.creatore_id, name: filters.creatore_nome } : null} onChange={(selected) => selected ? setFilters({ ...filters, creatore_id: selected.id, creatore_nome: selected.name }) : setFilters({ ...filters, creatore_id: null, creatore_nome: '' })} mode="single" placeholder="Cerca creatore..." /></div>
-              <div className="min-w-0"><div className="text-xs text-gray-500 mb-1">Team leader</div><UserPicker value={filters.team_leader_id ? { id: filters.team_leader_id, name: filters.team_leader_nome } : null} onChange={(selected) => selected ? setFilters({ ...filters, team_leader_id: selected.id, team_leader_nome: selected.name }) : setFilters({ ...filters, team_leader_id: null, team_leader_nome: '' })} mode="single" placeholder="Cerca team leader..." /></div>
+              <div className="min-w-0"><div className="text-xs text-gray-500 mb-1">Creatore</div><UserPicker value={filters.creatore_id ? { id: filters.creatore_id, name: filters.creatore_nome } : null} onChange={(selectedUser) => selectedUser ? setFilters({ ...filters, creatore_id: selectedUser.id, creatore_nome: selectedUser.name }) : setFilters({ ...filters, creatore_id: null, creatore_nome: '' })} mode="single" placeholder="Cerca creatore..." /></div>
+              <div className="min-w-0"><div className="text-xs text-gray-500 mb-1">Team leader</div><UserPicker value={filters.team_leader_id ? { id: filters.team_leader_id, name: filters.team_leader_nome } : null} onChange={(selectedUser) => selectedUser ? setFilters({ ...filters, team_leader_id: selectedUser.id, team_leader_nome: selectedUser.name }) : setFilters({ ...filters, team_leader_id: null, team_leader_nome: '' })} mode="single" placeholder="Cerca team leader..." /></div>
             </div>
           </div>
         )}
@@ -947,7 +991,6 @@ const majorKaizens =
         </div>
       )}
 
-      {/* TABELLA */}
       <div ref={tableWrapRef} className="lpw-card overflow-x-auto">
         <table className="text-sm" style={{ tableLayout: 'fixed', width: tableWidth }}>
           <colgroup>
@@ -971,8 +1014,12 @@ const majorKaizens =
                 />
               </th>
               {TABLE_COLUMNS.map(column => (
-                <th key={column.key} title={column.title || column.label} className="relative px-3 py-4 overflow-visible">
-                  <span className="block truncate pr-2">{column.label}</span>
+                <th
+                  key={column.key}
+                  aria-sort={sort?.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  className="relative px-3 py-4 overflow-visible"
+                >
+                  <SortHeaderButton column={column} sort={sort} onToggle={toggleSort} />
                   <ColumnResizeHandle
                     label={column.title || column.label}
                     width={columnWidths[column.key]}
@@ -986,7 +1033,7 @@ const majorKaizens =
             </tr>
           </thead>
           <tbody>
-            {filtered.map((k) => {
+            {sortedKaizens.map((k) => {
               const giorni = giorniDaApertura(k.data_apertura)
               return (
                 <tr key={k._id} className={`border-t border-warm-border hover:bg-background/60 ${selected.has(k._id) ? 'bg-amber-50' : ''}`}>
@@ -1044,7 +1091,6 @@ const majorKaizens =
         )}
       </div>
 
-      {/* MODAL Nuovo Kaizen */}
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
@@ -1052,7 +1098,6 @@ const majorKaizens =
               <h2 className="text-lg font-bold">Nuovo Kaizen</h2>
               <button onClick={() => setShowModal(false)} className="hover:bg-primary-light p-1 rounded">✕</button>
             </div>
-
             <div className="p-5 space-y-3">
               <div>
                 <label className="block text-sm font-medium mb-1">
@@ -1087,7 +1132,7 @@ const majorKaizens =
               {newKaizen.tipo === 'Major' && routeError && (
                 <p className="text-sm text-red-700" role="alert">{routeError}</p>
               )}
-            {newKaizen.tipo === 'Major' && (
+              {newKaizen.tipo === 'Major' && (
                 <div>
                   <label className="block text-sm font-medium mb-1">
                     Tipologia di progetto (Route) <span className="text-red-500">*</span>
@@ -1106,13 +1151,12 @@ const majorKaizens =
                   </select>
                   {routes.length === 0 && (
                     <div className="text-xs text-orange-600 mt-1">
-  Nessuna Route pubblicata disponibile.
+                      Nessuna Route pubblicata disponibile.
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Reparto → Linea → Macchina */}
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-sm font-medium mb-1">Reparto</label>
@@ -1209,7 +1253,6 @@ const majorKaizens =
                 </select>
               </div>
 
-              {/* 🆕 Meeting di origine */}
               <div>
                 <label className="block text-sm font-medium mb-1">
                   Meeting di origine
@@ -1218,11 +1261,11 @@ const majorKaizens =
                   value={newKaizen.dashboard_id}
                   onChange={(e) => {
                     const selectedId = e.target.value
-                    const selected = dashboards.find(d => d._id === selectedId)
+                    const selectedDashboard = dashboards.find(d => d._id === selectedId)
                     setNewKaizen({
                       ...newKaizen,
                       dashboard_id: selectedId,
-                      dashboard_nome: selected ? (selected.nome || selected.label || selected.titolo || 'Meeting') : '',
+                      dashboard_nome: selectedDashboard ? (selectedDashboard.nome || selectedDashboard.label || selectedDashboard.titolo || 'Meeting') : '',
                     })
                   }}
                   className="w-full border rounded-lg px-3 py-2"
@@ -1241,10 +1284,8 @@ const majorKaizens =
                 )}
               </div>
 
-              {/* TEAM KAIZEN */}
               <div className="bg-blue-50 rounded-lg p-3 space-y-3 border border-blue-200">
                 <div className="text-xs font-bold uppercase text-blue-800">Team Kaizen</div>
-
                 <div>
                   <label className="block text-sm font-medium mb-1">
                     Team Leader
@@ -1255,9 +1296,9 @@ const majorKaizens =
                         ? { id: newKaizen.team_leader_id, name: newKaizen.team_leader_nome }
                         : null
                     }
-                    onChange={(selected) => {
-                      if (selected) {
-                        setNewKaizen({ ...newKaizen, team_leader_id: selected.id, team_leader_nome: selected.name })
+                    onChange={(selectedUser) => {
+                      if (selectedUser) {
+                        setNewKaizen({ ...newKaizen, team_leader_id: selectedUser.id, team_leader_nome: selectedUser.name })
                       } else {
                         setNewKaizen({ ...newKaizen, team_leader_id: null, team_leader_nome: '' })
                       }
@@ -1266,7 +1307,6 @@ const majorKaizens =
                     placeholder="Cerca team leader..."
                   />
                 </div>
-
                 <div>
                   <label className="block text-sm font-medium mb-1">
                     Team Members
@@ -1276,12 +1316,12 @@ const majorKaizens =
                   </label>
                   <UserPicker
                     value={newKaizen.team_members_data || []}
-                    onChange={(selected) => {
+                    onChange={(selectedUsers) => {
                       setNewKaizen({
                         ...newKaizen,
-                        team_members_data: selected,
-                        team_members_ids: selected.map(s => s.id),
-                        team_members_nomi: selected.map(s => s.name),
+                        team_members_data: selectedUsers,
+                        team_members_ids: selectedUsers.map(s => s.id),
+                        team_members_nomi: selectedUsers.map(s => s.name),
                       })
                     }}
                     mode="multi"
