@@ -4,9 +4,9 @@ import { X } from 'lucide-react'
 import api from '../../../../services/api'
 import UserPicker from '../../../UserPicker'
 import OplPublishModal from '../../../opl/OplPublishModal'
-import OplNativaModal from '../../../opl/OplNativaModal'
 import OplImportModal from '../../../opl/OplImportModal'
-import { OplChoiceModal, SopUploadModal, PreviewModal } from '../../../../pages/DocumentiPage'
+import SopImportModal from '../../../opl/SopImportModal'
+import { OplChoiceModal, PreviewModal } from '../../../../pages/DocumentiPage'
 
 const input = 'w-full min-w-0 border border-gray-300 rounded px-2 py-2 text-sm bg-white'
 const smallButton = 'rounded border border-gray-300 px-3 py-1.5 text-xs hover:bg-gray-50 disabled:opacity-50'
@@ -184,14 +184,19 @@ export default function SustainmentPlan({ stepData, onChange, allStepsData = {},
   const startCreate = row => {
     setCreating({ rowId: row.id, titolo: row.change || row.improvement || '', mode: 'choice' })
   }
-  const handleCreated = async id => {
+  const handleCreated = async createdId => {
     const current = creating
     setCreating(null)
     const loaded = await loadDocuments()
-    if (!current || !id) return
-    const doc = list(loaded).find(item => item._id === id)
-    if (doc) addDocument(current.rowId, doc)
-    else setLoadError('Documento creato ma non collegato: aggiorna l’elenco e collegalo manualmente.')
+    if (!current || !createdId) return
+    const ids = Array.isArray(createdId) ? createdId : [createdId]
+    let missing = false
+    ids.forEach(id => {
+      const doc = list(loaded).find(item => item._id === id)
+      if (doc) addDocument(current.rowId, doc)
+      else missing = true
+    })
+    if (missing) setLoadError('Documento creato ma non collegato: aggiorna l’elenco e collegalo manualmente.')
   }
   const openDocument = async id => {
     const doc = documents.find(item => item._id === id)
@@ -270,10 +275,9 @@ export default function SustainmentPlan({ stepData, onChange, allStepsData = {},
       }} />
       {form.mp.length > 0 && <details className="rounded border bg-white p-3 text-sm"><summary className="cursor-pointer">MP Info già registrate ({form.mp.length})</summary><p className="text-xs text-gray-500 my-2">Dati precedenti conservati. Non sono stati inviati automaticamente al pilastro: usa Proponi MP Info per trasmettere un apprendimento.</p>{form.mp.map(row => <div key={row.id} className="border-t py-2"><strong>{row.title || row.improvement || 'MP Info'}</strong>{list(row.files).map((file, index) => <p key={index}>{file.name || file.nome || file.filename || 'Allegato conservato'}</p>)}</div>)}</details>}
       <div role="status" aria-live="polite" className="flex justify-end gap-3 text-sm"><span>{statusText}</span>{status === 'error' && <button type="button" className={smallButton} onClick={() => persistRef.current?.()}>Riprova salvataggio</button>}</div>
-      {creating?.mode === 'choice' && <OplChoiceModal onClose={() => setCreating(null)} onCreate={() => setCreating(current => ({ ...current, mode: 'nativa' }))} onImport={() => setCreating(current => ({ ...current, mode: 'import' }))} onSop={() => setCreating(current => ({ ...current, mode: 'sop' }))} />}
-      {creating?.mode === 'nativa' && <OplNativaModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?._id)} />}
+      {creating?.mode === 'choice' && <OplChoiceModal onClose={() => setCreating(null)} onImport={() => setCreating(current => ({ ...current, mode: 'import' }))} onSop={() => setCreating(current => ({ ...current, mode: 'sop' }))} />}
       {creating?.mode === 'import' && <OplImportModal onClose={() => setCreating(null)} onImported={created => created?.length ? handleCreated(created[0].id) : loadDocuments()} />}
-      {creating?.mode === 'sop' && <SopUploadModal initial={initial} onClose={() => setCreating(null)} onSaved={doc => handleCreated(doc?.id)} />}
+      {creating?.mode === 'sop' && <SopImportModal initial={initial} onClose={() => setCreating(null)} onImported={created => (created?.length ? handleCreated(created.map(item => item.id)) : loadDocuments())} />}
       {previewDoc && <PreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
     </div>
   )
