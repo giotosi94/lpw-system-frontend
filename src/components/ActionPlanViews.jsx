@@ -46,16 +46,20 @@ function deadlineText(ap, states = [], today = new Date()) {
   }
 }
 
-function CollegatoBadge({ ap }) {
+function collegatoInfo(ap) {
   const origin = getActionPlanOrigin(ap)
-  const labels = { kaizen: 'Kaizen', dashboard: 'Meeting', pillar: 'Pilastro', segnalazione: 'Segnalazione', manuale: 'Non collegato', other: 'Altro' }
-  const paths = { kaizen: '/kaizen/', dashboard: '/dashboard/', pillar: '/pillars/', segnalazione: '/segnalazioni?open=' }
-  const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : Reflect.get(paths, origin)
   const label = String(ap.parent_label || '').trim()
   const codeMatch = label.match(/\b[A-Z][A-Z0-9]*-\d+\b/i)
   const code = ap.parent_numero || ap.parent_code || (codeMatch ? codeMatch.at(0) : '') || (label && !/\s/.test(label) ? label : '')
-  const isMeeting = origin === 'dashboard'
-  const text = isMeeting ? (label || code) : code
+  const text = origin === 'dashboard' ? (label || code) : code
+  return { origin, label, text }
+}
+
+function CollegatoBadge({ ap }) {
+  const labels = { kaizen: 'Kaizen', dashboard: 'Meeting', pillar: 'Pilastro', segnalazione: 'Segnalazione', manuale: 'Non collegato', other: 'Altro' }
+  const paths = { kaizen: '/kaizen/', dashboard: '/dashboard/', pillar: '/pillars/', segnalazione: '/segnalazioni?open=' }
+  const { origin, label, text } = collegatoInfo(ap)
+  const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : Reflect.get(paths, origin)
   const originLabel = Reflect.get(labels, origin)
   const content = text
     ? <span className="inline-block max-w-full truncate align-bottom bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
@@ -98,17 +102,18 @@ function getStatoStyle(stato, statiConfig = []) {
 }
 
 const AP_COLUMN_STORAGE_KEY = 'lpw_ap_column_widths_v1'
+const AP_SORT_STORAGE_KEY = 'lpw_ap_sort_v1'
 const AP_COLUMN_MAX = 640
 const AP_TITLE_MIN = 220
-
 const AP_COLUMNS = {
-  numero: { width: 96, min: 70 },
+  numero: { width: 96, min: 60 },
   responsabile: { width: 200, min: 110 },
   stato: { width: 140, min: 90 },
   scadenza: { width: 130, min: 90 },
   step: { width: 220, min: 120 },
   collegato: { width: 150, min: 90 },
 }
+const SORTABLE = ['numero', 'titolo', 'responsabile', 'stato', 'scadenza', 'step', 'collegato']
 
 function readColumnWidths() {
   try {
@@ -121,7 +126,6 @@ function readColumnWidths() {
 
 function useColumnWidths() {
   const [widths, setWidths] = useState(readColumnWidths)
-
   useEffect(() => {
     try {
       window.localStorage.setItem(AP_COLUMN_STORAGE_KEY, JSON.stringify(widths))
@@ -129,13 +133,11 @@ function useColumnWidths() {
       void err
     }
   }, [widths])
-
   const widthOf = key => {
     const cfg = Reflect.get(AP_COLUMNS, key)
     const saved = Number(Reflect.get(widths, key))
     return saved >= cfg.min ? Math.min(saved, AP_COLUMN_MAX) : cfg.width
   }
-
   const setWidth = (key, value) => {
     const cfg = Reflect.get(AP_COLUMNS, key)
     const clamped = Math.round(Math.min(AP_COLUMN_MAX, Math.max(cfg.min, value)))
@@ -145,7 +147,6 @@ function useColumnWidths() {
       return next
     })
   }
-
   const resetWidth = key => {
     setWidths(prev => {
       const next = { ...prev }
@@ -153,9 +154,7 @@ function useColumnWidths() {
       return next
     })
   }
-
   const stepWidth = (key, delta) => setWidth(key, widthOf(key) + delta)
-
   const startResize = (key, event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -173,8 +172,76 @@ function useColumnWidths() {
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
   }
-
   return { widthOf, startResize, resetWidth, stepWidth }
+}
+
+function readSort() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(AP_SORT_STORAGE_KEY) || 'null')
+    if (saved && SORTABLE.includes(saved.key) && (saved.dir === 'asc' || saved.dir === 'desc')) return saved
+    return null
+  } catch (err) {
+    return null
+  }
+}
+
+function useSort() {
+  const [sort, setSort] = useState(readSort)
+  useEffect(() => {
+    try {
+      if (sort) window.localStorage.setItem(AP_SORT_STORAGE_KEY, JSON.stringify(sort))
+      else window.localStorage.removeItem(AP_SORT_STORAGE_KEY)
+    } catch (err) {
+      void err
+    }
+  }, [sort])
+  const toggle = key => {
+    setSort(prev => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' }
+      if (prev.dir === 'asc') return { key, dir: 'desc' }
+      return null
+    })
+  }
+  return { sort, toggle }
+}
+
+const collator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
+
+function sortValue(ap, key, statiConfig, gantSteps) {
+  if (key === 'numero') return ap.numero || ''
+  if (key === 'titolo') return ap.titolo || ''
+  if (key === 'responsabile') return ap.responsabile || ''
+  if (key === 'stato') {
+    const index = statiConfig.findIndex(s => s.label === ap.stato)
+    return index >= 0 ? index : ap.stato ? 1000 : null
+  }
+  if (key === 'scadenza') {
+    const time = Date.parse(ap.data_scadenza)
+    return Number.isFinite(time) ? time : null
+  }
+  if (key === 'step') {
+    const step = gantSteps.find(s => s.id === ap.gant_step_id)
+    return step ? Number(step.num) || 0 : null
+  }
+  if (key === 'collegato') return collegatoInfo(ap).text || ''
+  return ''
+}
+
+function sortPlans(plans, sort, statiConfig, gantSteps) {
+  if (!sort) return plans
+  const factor = sort.dir === 'desc' ? -1 : 1
+  return [...plans].sort((a, b) => {
+    const va = sortValue(a, sort.key, statiConfig, gantSteps)
+    const vb = sortValue(b, sort.key, statiConfig, gantSteps)
+    const emptyA = va === null || va === ''
+    const emptyB = vb === null || vb === ''
+    if (emptyA && emptyB) return 0
+    if (emptyA) return 1
+    if (emptyB) return -1
+    if (sort.key === 'stato' && va === vb && va === 1000) return factor * collator.compare(a.stato || '', b.stato || '')
+    if (typeof va === 'number' && typeof vb === 'number') return factor * (va - vb)
+    return factor * collator.compare(String(va), String(vb))
+  })
 }
 
 function ResizeHandle({ label, onStart, onReset, onStep }) {
@@ -186,7 +253,7 @@ function ResizeHandle({ label, onStart, onReset, onStep }) {
       tabIndex={0}
       title="Trascina per cambiare la larghezza (doppio clic per ripristinare)"
       onMouseDown={onStart}
-      onDoubleClick={onReset}
+      onDoubleClick={event => { event.stopPropagation(); onReset() }}
       onClick={event => event.stopPropagation()}
       onKeyDown={event => {
         if (event.key === 'ArrowLeft') { event.preventDefault(); onStep(-16) }
@@ -194,6 +261,24 @@ function ResizeHandle({ label, onStart, onReset, onStep }) {
       }}
       className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-gold/60 focus-visible:bg-gold/60 outline-none"
     />
+  )
+}
+
+function SortButton({ label, active, dir, onToggle }) {
+  const ariaSort = active ? (dir === 'asc' ? 'crescente' : 'decrescente') : 'non ordinata'
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title="Clicca per ordinare"
+      aria-label={`Ordina per ${label === '#' ? 'numero' : label}, attualmente ${ariaSort}`}
+      className={`flex w-full min-w-0 items-center gap-1 text-left uppercase rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'text-gray-800' : 'hover:text-gray-800'}`}
+    >
+      <span className="truncate">{label}</span>
+      <span aria-hidden="true" className={`shrink-0 text-[10px] leading-none ${active ? 'text-primary' : 'text-gray-300'}`}>
+        {active ? (dir === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    </button>
   )
 }
 
@@ -301,14 +386,17 @@ function ListView({
   onChangeStato, onChangeStepGant, unlinkLabel, showCollegato, showStepGant, compact, readOnly,
 }) {
   const { widthOf, startResize, resetWidth, stepWidth } = useColumnWidths()
-
+  const { sort, toggle } = useSort()
+  const sortedPlans = sortPlans(plans, sort, statiConfig, gantSteps)
   let fixedTotal = widthOf('numero') + widthOf('responsabile') + widthOf('stato') + widthOf('scadenza')
   if (showStepGant) fixedTotal += widthOf('step')
   if (showCollegato) fixedTotal += widthOf('collegato')
 
+  const ariaSortOf = key => (sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none')
+
   const headCell = (key, label) => (
-    <th key={key} className="relative px-3 py-2 text-left" style={{ width: widthOf(key) }}>
-      <span className="block truncate">{label}</span>
+    <th key={key} aria-sort={ariaSortOf(key)} className="relative px-3 py-2 text-left" style={{ width: widthOf(key) }}>
+      <SortButton label={label} active={sort?.key === key} dir={sort?.dir} onToggle={() => toggle(key)} />
       <ResizeHandle
         label={label}
         onStart={event => startResize(key, event)}
@@ -323,8 +411,10 @@ function ListView({
       <table className="w-full table-fixed text-sm" style={{ minWidth: fixedTotal + AP_TITLE_MIN }}>
         <thead className="bg-background/70 border-b border-warm-border text-xs uppercase text-gray-500">
           <tr>
-            {headCell('numero', 'Numero')}
-            <th className="px-3 py-2 text-left">Titolo</th>
+            {headCell('numero', '#')}
+            <th aria-sort={ariaSortOf('titolo')} className="px-3 py-2 text-left">
+              <SortButton label="Titolo" active={sort?.key === 'titolo'} dir={sort?.dir} onToggle={() => toggle('titolo')} />
+            </th>
             {headCell('responsabile', 'Responsabile')}
             {headCell('stato', 'Stato')}
             {headCell('scadenza', 'Scadenza')}
@@ -333,7 +423,7 @@ function ListView({
           </tr>
         </thead>
         <tbody>
-          {plans.map(ap => {
+          {sortedPlans.map(ap => {
             const deadline = deadlineText(ap, statiConfig)
             const isCancelled = ap.is_cancelled
             const locked = isAPLocked(ap, statiConfig)
@@ -344,7 +434,7 @@ function ListView({
                 className={`group border-b border-warm-border last:border-b-0 hover:bg-background/60 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
                 onClick={() => onSelectAP?.(ap)}
               >
-                <td data-label="Numero" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline truncate">{ap.numero}</td>
+                <td data-label="#" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline truncate">{ap.numero}</td>
                 <td data-label="Titolo" className="px-3 py-2 min-w-0">
                   <button type="button" title={ap.titolo} className="block w-full truncate font-medium text-left hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
                 </td>
