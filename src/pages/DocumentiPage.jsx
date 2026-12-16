@@ -1,49 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react'
 import api from '../services/api'
 import { useConfigurations } from '../hooks/useConfigurations'
-import { FileText, Upload, Download, Search, Trash2, Edit2, X, Plus, Send, BarChart3, FileSpreadsheet, ZoomIn, ZoomOut } from 'lucide-react'
+import { Download, Search, Trash2, Edit2, X, Plus, Send, BarChart3, FileSpreadsheet, ZoomIn, ZoomOut, Upload, Archive, RotateCcw, History } from 'lucide-react'
 import OplPublishModal from '../components/opl/OplPublishModal'
 import SopImportModal from '../components/opl/SopImportModal'
 import OplReadReportModal from '../components/opl/OplReadReportModal'
 import OplImportModal from '../components/opl/OplImportModal'
+import {
+  DocumentoQuizModal,
+  DocumentoQrModal,
+  NuovaVersioneModal,
+  StoricoVersioniModal,
+  QuestionIcon,
+  QrIcon,
+} from '../components/opl/DocumentoModals'
+import { STATO_BADGE, downloadBlob, getFileType, numeroBreve } from '../components/opl/documentUtils'
 
 const STATI = ['Bozza', 'In Revisione', 'Approvato', 'Obsoleto']
-const STATO_BADGE = {
-  'Bozza': 'bg-gray-100 text-gray-700',
-  'In Revisione': 'bg-yellow-100 text-yellow-700',
-  'Approvato': 'bg-green-100 text-green-700',
-  'Obsoleto': 'bg-red-100 text-red-700',
-}
 const TEMPLATES = [
   { label: 'Template OPL', href: '/modelli/Template_OPL.xlsx' },
   { label: 'Template SOP', href: '/modelli/Template_SOP.pptx' },
 ]
 
-function getFileType(filename) {
-  if (!filename) return 'unknown'
-  const ext = filename.split('.').pop().toLowerCase()
-  if (ext === 'pdf') return 'pdf'
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return 'image'
-  return 'unknown'
-}
-
-async function downloadBlob(path, filename) {
-  try {
-    const res = await api.get(path, { responseType: 'blob' })
-    const url = URL.createObjectURL(res.data)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename || 'documento'
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } catch (err) {
-    alert('Errore download: ' + (err.response?.data?.detail || err.message))
-  }
-}
-
-const WIDTHS_KEY = 'lpw_documenti_colonne'
+const WIDTHS_KEY = 'lpw_documenti_colonne_v2'
 const SORT_KEY = 'lpw_documenti_sort_v1'
 const COLUMNS = [
   { key: 'numero', label: '#', title: 'Numero', sortable: true },
@@ -55,7 +34,7 @@ const COLUMNS = [
   { key: 'stato', label: 'Stato', sortable: true },
   { key: 'azioni', label: 'Azioni', sortable: false },
 ]
-const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 420, versione: 70, reparto: 160, linea: 120, stato: 120, azioni: 150 }
+const DEFAULT_WIDTHS = { numero: 90, tipo: 70, titolo: 400, versione: 70, reparto: 160, linea: 120, stato: 120, azioni: 250 }
 const sortCollator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 function readWidths() {
@@ -88,10 +67,6 @@ function writeSort(sort) {
 function numeroValore(numero) {
   const value = parseInt(numeroBreve(numero), 10)
   return Number.isNaN(value) ? 0 : value
-}
-
-function numeroBreve(numero) {
-  return String(numero || '').replace(/^(OPL|SOP)-/i, '')
 }
 
 function docSortValue(doc, key) {
@@ -173,8 +148,13 @@ export default function DocumentiPage() {
   const [filterStato, setFilterStato] = useState('')
   const [filterReparto, setFilterReparto] = useState('')
   const [filterLinea, setFilterLinea] = useState('')
+  const [filterArchivio, setFilterArchivio] = useState('attivi')
   const [editingDoc, setEditingDoc] = useState(null)
   const [previewDoc, setPreviewDoc] = useState(null)
+  const [quizDoc, setQuizDoc] = useState(null)
+  const [versionDoc, setVersionDoc] = useState(null)
+  const [historyDoc, setHistoryDoc] = useState(null)
+  const [qrDoc, setQrDoc] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const deletePending = useRef(false)
   const [choiceOpen, setChoiceOpen] = useState(false)
@@ -183,13 +163,14 @@ export default function DocumentiPage() {
   const [publishingDoc, setPublishingDoc] = useState(null)
   const [reportDoc, setReportDoc] = useState(null)
   const [reinvioDoc, setReinvioDoc] = useState(null)
-  const [reinvioNotice, setReinvioNotice] = useState('')
+  const [notice, setNotice] = useState('')
   const [nextOplNumber, setNextOplNumber] = useState('')
   const { items: categorie } = useConfigurations('categorie_documento')
   const user = readUser()
   const isAdmin = ['admin', 'administrator', 'amministratore'].includes(String(user.role || user.ruolo || '').toLowerCase())
+  const archivio = filterArchivio === 'archiviati'
 
-  useEffect(() => { load() }, [filterTipo, filterCategoria, filterStato])
+  useEffect(() => { load() }, [filterTipo, filterCategoria, filterStato, filterArchivio])
 
   useEffect(() => { writeSort(sort) }, [sort])
 
@@ -208,6 +189,7 @@ export default function DocumentiPage() {
       if (filterCategoria) params.categoria = filterCategoria
       if (filterStato) params.stato = filterStato
       if (search) params.search = search
+      if (archivio) params.archiviati = true
       const res = await api.get('/documenti/', { params })
       setDocumenti((res.data || []).filter(doc => doc.tipo === 'OPL' || doc.tipo === 'SOP'))
       if (isAdmin) {
@@ -263,6 +245,32 @@ export default function DocumentiPage() {
       setDeleting(false)
     }
   }
+
+  const archivia = async (doc) => {
+    if (!isAdmin) return
+    const label = `${doc.tipo} ${numeroBreve(doc.numero)} - ${doc.titolo}`
+    if (!window.confirm(`Archiviare ${label}?\n\nSparisce da questa lista e dalle letture da fare, ma resta nello storico. Le letture ancora aperte vengono chiuse.`)) return
+    try {
+      await api.post(`/documenti/${doc._id}/archivia`)
+      setNotice(`${doc.tipo} ${numeroBreve(doc.numero)} archiviata. La trovi con il filtro "Archiviati".`)
+      await load()
+    } catch (err) {
+      alert('Errore archiviazione: ' + (err.response?.data?.detail || err.message))
+    }
+  }
+
+  const ripristina = async (doc) => {
+    if (!isAdmin) return
+    try {
+      await api.post(`/documenti/${doc._id}/ripristina`)
+      setNotice(`${doc.tipo} ${numeroBreve(doc.numero)} ripristinata.`)
+      await load()
+    } catch (err) {
+      alert('Errore ripristino: ' + (err.response?.data?.detail || err.message))
+    }
+  }
+
+  const actionButton = 'p-1 rounded'
 
   return (
     <div>
@@ -326,9 +334,13 @@ export default function DocumentiPage() {
           <option value="">Tutti gli stati</option>
           {STATI.map(s => <option key={s}>{s}</option>)}
         </select>
+        <select value={filterArchivio} onChange={(e) => setFilterArchivio(e.target.value)} aria-label="Archivio" className="border rounded-lg px-3 py-2 text-sm">
+          <option value="attivi">In uso</option>
+          <option value="archiviati">Archiviati</option>
+        </select>
       </div>
 
-      {reinvioNotice && <p role="status" className="mb-3 text-sm text-green-700">{reinvioNotice}</p>}
+      {notice && <p role="status" className="mb-3 text-sm text-green-700">{notice}</p>}
 
       <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-sm table-fixed">
@@ -372,8 +384,8 @@ export default function DocumentiPage() {
             </tr>
           </thead>
           <tbody>
-            {documenti.length === 0 ? (
-              <tr><td colSpan={COLUMNS.length} className="text-center text-gray-400 py-8">Nessun documento</td></tr>
+            {sorted.length === 0 ? (
+              <tr><td colSpan={COLUMNS.length} className="text-center text-gray-400 py-8">{archivio ? 'Nessun documento archiviato' : 'Nessun documento'}</td></tr>
             ) : (
               sorted.map(doc => (
                 <tr
@@ -404,22 +416,51 @@ export default function DocumentiPage() {
                     </span>
                   </td>
                   <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
-                      {isAdmin && doc.pubblicata && doc.stato === 'Approvato' && (
-                        <button type="button" title="Reinvia ai reparti" aria-label="Reinvia ai reparti" onClick={() => { setReinvioNotice(''); setReinvioDoc(doc) }} className="text-purple-600 hover:bg-purple-50 p-1 rounded"><Send size={16} /></button>
+                    <div className="flex flex-wrap gap-1">
+                      {!doc.archiviato && isAdmin && doc.pubblicata && doc.stato === 'Approvato' && (
+                        <button type="button" title="Reinvia ai reparti" aria-label="Reinvia ai reparti" onClick={() => { setNotice(''); setReinvioDoc(doc) }} className={`${actionButton} text-purple-600 hover:bg-purple-50`}><Send size={16} /></button>
                       )}
-                      {doc.pubblicata ? (
-                        <button type="button" onClick={() => setReportDoc(doc)} className="text-indigo-600 hover:bg-indigo-50 p-1 rounded" title="Report letture">
+                      {!doc.archiviato && (doc.pubblicata ? (
+                        <button type="button" onClick={() => setReportDoc(doc)} className={`${actionButton} text-indigo-600 hover:bg-indigo-50`} title="Report letture" aria-label="Report letture">
                           <BarChart3 size={16} />
                         </button>
                       ) : (
-                        <button type="button" onClick={() => setPublishingDoc(doc)} className="text-purple-600 hover:bg-purple-50 p-1 rounded" title="Pubblica e assegna">
+                        <button type="button" onClick={() => setPublishingDoc(doc)} className={`${actionButton} text-purple-600 hover:bg-purple-50`} title="Pubblica e assegna" aria-label="Pubblica e assegna">
                           <Send size={16} />
                         </button>
+                      ))}
+                      {!doc.archiviato && (
+                        <button type="button" onClick={() => setQuizDoc(doc)} className={`${actionButton} text-teal-600 hover:bg-teal-50`} title="Domande di verifica" aria-label="Domande di verifica">
+                          <QuestionIcon size={16} />
+                        </button>
                       )}
-                      <button type="button" onClick={() => setEditingDoc(doc)} className="text-yellow-600 hover:bg-yellow-50 p-1 rounded" title="Modifica">
-                        <Edit2 size={16} />
+                      {!doc.archiviato && (
+                        <button type="button" onClick={() => setVersionDoc(doc)} className={`${actionButton} text-blue-600 hover:bg-blue-50`} title="Carica una nuova versione" aria-label="Carica una nuova versione">
+                          <Upload size={16} />
+                        </button>
+                      )}
+                      {(doc.versioni_precedenti || []).length > 0 && (
+                        <button type="button" onClick={() => setHistoryDoc(doc)} className={`${actionButton} text-gray-600 hover:bg-gray-100`} title="Storico versioni" aria-label="Storico versioni">
+                          <History size={16} />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setQrDoc(doc)} className={`${actionButton} text-gray-800 hover:bg-gray-100`} title="QR code" aria-label="QR code">
+                        <QrIcon size={16} />
                       </button>
+                      {!doc.archiviato && (
+                        <button type="button" onClick={() => setEditingDoc(doc)} className={`${actionButton} text-yellow-600 hover:bg-yellow-50`} title="Modifica" aria-label="Modifica">
+                          <Edit2 size={16} />
+                        </button>
+                      )}
+                      {isAdmin && (doc.archiviato ? (
+                        <button type="button" onClick={() => ripristina(doc)} className={`${actionButton} text-green-700 hover:bg-green-50`} title="Ripristina" aria-label="Ripristina">
+                          <RotateCcw size={16} />
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => archivia(doc)} className={`${actionButton} text-red-600 hover:bg-red-50`} title="Archivia" aria-label="Archivia">
+                          <Archive size={16} />
+                        </button>
+                      ))}
                     </div>
                   </td>
                 </tr>
@@ -447,8 +488,28 @@ export default function DocumentiPage() {
           deleting={deleting}
         />
       )}
+      {quizDoc && (
+        <DocumentoQuizModal
+          doc={quizDoc}
+          onClose={() => setQuizDoc(null)}
+          onSaved={() => setNotice(`Domande di ${quizDoc.tipo} ${numeroBreve(quizDoc.numero)} salvate.`)}
+        />
+      )}
+      {versionDoc && (
+        <NuovaVersioneModal
+          doc={versionDoc}
+          onClose={() => setVersionDoc(null)}
+          onUploaded={result => {
+            setNotice(`${versionDoc.tipo} ${numeroBreve(versionDoc.numero)}: caricata la v${result?.versione || (versionDoc.versione || 1) + 1}. Ora è In Revisione: pubblicala per assegnare la lettura.`)
+            setVersionDoc(null)
+            load()
+          }}
+        />
+      )}
+      {historyDoc && <StoricoVersioniModal doc={historyDoc} onClose={() => setHistoryDoc(null)} />}
+      {qrDoc && <DocumentoQrModal doc={qrDoc} onClose={() => setQrDoc(null)} />}
       {publishingDoc && <OplPublishModal documento={publishingDoc} onClose={() => setPublishingDoc(null)} onPublished={load} />}
-      {reinvioDoc && <ReinvioModal doc={reinvioDoc} onClose={() => setReinvioDoc(null)} onSent={count => { setReinvioNotice(`Nuova lettura assegnata a ${count} destinatari.`); setReinvioDoc(null) }} />}
+      {reinvioDoc && <ReinvioModal doc={reinvioDoc} onClose={() => setReinvioDoc(null)} onSent={count => { setNotice(`Nuova lettura assegnata a ${count} destinatari.`); setReinvioDoc(null) }} />}
       {reportDoc && <OplReadReportModal documento={reportDoc} onClose={() => setReportDoc(null)} />}
     </div>
   )
@@ -604,24 +665,15 @@ function EditModal({ doc, onClose, onSaved }) {
     descrizione: doc.descrizione || '',
     stato: doc.stato || 'Bozza',
   })
-  const [newFile, setNewFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const approvato = doc.stato === 'Approvato'
   const [unlocked, setUnlocked] = useState(!approvato)
-  const fileRef = useRef(null)
   const { items: categorie } = useConfigurations('categorie_documento')
 
   const save = async (stato) => {
     setSaving(true)
     try {
       await api.put(`/documenti/${doc._id}`, { ...form, stato })
-      if (newFile) {
-        const formData = new FormData()
-        formData.append('file', newFile)
-        await api.post(`/documenti/${doc._id}/upload-version`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-      }
       onSaved()
       onClose()
     } catch (err) {
@@ -641,7 +693,7 @@ function EditModal({ doc, onClose, onSaved }) {
       <div className="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         <div className="bg-primary text-white p-4 rounded-t-xl flex justify-between items-center sticky top-0">
           <h2 className="text-lg font-bold">{doc.tipo} {numeroBreve(doc.numero)} (v{doc.versione || 1})</h2>
-          <button type="button" onClick={onClose}><X size={20} /></button>
+          <button type="button" onClick={onClose} aria-label="Chiudi"><X size={20} /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="flex items-center justify-between">
@@ -657,37 +709,8 @@ function EditModal({ doc, onClose, onSaved }) {
           </div>
           <fieldset disabled={!unlocked} className="space-y-4 disabled:opacity-70">
             <DocumentFields form={form} setForm={setForm} categorie={categorie} />
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-primary" onClick={() => unlocked && fileRef.current?.click()}>
-              <input ref={fileRef} type="file" onChange={(e) => setNewFile(e.target.files?.[0] || null)} className="hidden" />
-              {newFile ? (
-                <div>
-                  <FileText className="mx-auto text-green-600 mb-1" size={20} />
-                  <p className="text-sm">Nuova versione: <strong>{newFile.name}</strong></p>
-                  <p className="text-xs text-gray-500">Verrà creata v{(doc.versione || 1) + 1}</p>
-                </div>
-              ) : (
-                <div className="text-gray-400 text-sm">
-                  <Upload className="mx-auto mb-1" size={20} />
-                  Carica nuova versione (opzionale)
-                </div>
-              )}
-            </div>
           </fieldset>
-          {doc.versioni_precedenti?.length > 0 && (
-            <div>
-              <span className="block text-sm font-medium mb-1">Versioni precedenti</span>
-              {doc.versioni_precedenti.map(v => (
-                <button
-                  type="button"
-                  key={v.versione}
-                  onClick={() => downloadBlob(`/documenti/${doc._id}/version/${v.versione}`, v.file_name)}
-                  className="flex items-center gap-2 text-xs text-gray-600 hover:text-primary"
-                >
-                  <Download size={12} /> v{v.versione} — {v.file_name}
-                </button>
-              ))}
-            </div>
-          )}
+          <p className="text-xs text-gray-500">Per sostituire il file usa il pulsante con la freccia verso l’alto (Nuova versione): la versione attuale resta nello storico.</p>
           <div className="flex justify-end gap-2 pt-4 border-t">
             <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg">{unlocked ? 'Annulla' : 'Chiudi'}</button>
             {unlocked && (
@@ -832,7 +855,7 @@ function ReinvioModal({ doc, onClose, onSent }) {
         bytes[6] = (bytes[6] & 15) | 64
         bytes[8] = (bytes[8] & 63) | 128
         const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-        const id = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`
+        const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
         request.current = { signature, id }
       }
       const res = await api.post(`/opl-letture/${doc._id}/reinvia`, { ...payload, richiesta_id: request.current.id })
@@ -852,6 +875,13 @@ function ReinvioModal({ doc, onClose, onSent }) {
 
   const formatDate = value => value ? new Date(value).toLocaleString('it-IT') : '-'
 
+  const rowText = row => {
+    if (row.confirmed_at) return `Confermata: ${formatDate(row.confirmed_at)}`
+    if (row.status === 'sostituita') return 'Sostituita da una nuova versione'
+    if (row.status === 'annullata') return 'Annullata (documento archiviato)'
+    return `Da leggere entro ${formatDate(row.scadenza)}`
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <form aria-label="Reinvia ai reparti" onSubmit={send} className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-xl bg-white p-5 shadow-xl">
@@ -868,7 +898,18 @@ function ReinvioModal({ doc, onClose, onSent }) {
           <label className="block text-sm">Scadenza<input required type="date" value={scadenza} onChange={e => setScadenza(e.target.value)} className="ml-2 rounded border p-1" /></label>
         </fieldset>
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-        {history && <div className="mt-3 max-h-56 overflow-auto rounded-lg border p-2">{history.length ? history.map(batch => <details key={batch.id} className="border-b py-1 text-sm"><summary className="cursor-pointer">{formatDate(batch.assigned_at)} · v{batch.version} · {batch.righe.filter(row => row.confirmed_at).length}/{batch.righe.length} conferme</summary><ul className="space-y-1 py-2">{batch.righe.map(row => <li key={row.id}>{row.nome || '-'} · {row.reparto || '-'} · {row.confirmed_at ? `Confermata: ${formatDate(row.confirmed_at)}` : `Da leggere entro ${formatDate(row.scadenza)}`}</li>)}</ul></details>) : <p className="text-sm">Nessun invio registrato.</p>}</div>}
+        {history && (
+          <div className="mt-3 max-h-56 overflow-auto rounded-lg border p-2">
+            {history.length ? history.map(batch => (
+              <details key={batch.id} className="border-b py-1 text-sm">
+                <summary className="cursor-pointer">{formatDate(batch.assigned_at)} · v{batch.version} · {batch.righe.filter(row => row.confirmed_at).length}/{batch.righe.length} conferme</summary>
+                <ul className="space-y-1 py-2">
+                  {batch.righe.map(row => <li key={row.id}>{row.nome || '-'} · {row.reparto || '-'} · {rowText(row)}</li>)}
+                </ul>
+              </details>
+            )) : <p className="text-sm">Nessun invio registrato.</p>}
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <button type="button" disabled={historyBusy || busy} onClick={loadHistory} className="text-sm text-indigo-700 hover:underline">{historyBusy ? 'Caricamento…' : history ? 'Nascondi storico' : 'Storico invii'}</button>
           <button type="submit" disabled={busy || loading || !selected.length || !scadenza} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? 'Invio…' : 'Invia'}</button>
