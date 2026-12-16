@@ -12,6 +12,7 @@ const RAMI = [
 
 const NEUTRAL_COLOR = '#475569'
 const PRIMARY_COLOR = '#1e3a8a'
+const WHY_TONES = ['#fbfaf7', '#f7f4ee', '#f2eee6', '#ede8de', '#e8e2d6']
 
 export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
   const [localEffetto, setLocalEffetto] = useState(effetto)
@@ -21,9 +22,8 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
     return init
   })
   const [expandedNodes, setExpandedNodes] = useState(new Set())
-  
   const isFirstRender = useRef(true)
-  
+
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false
@@ -31,7 +31,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
     }
     onChange?.({ effetto: localEffetto, rami: localRami })
   }, [localEffetto, localRami])
-  
+
   function addCausa(ramoId) {
     const newCausa = createNewNode()
     setLocalRami(prev => ({
@@ -39,14 +39,14 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
       [ramoId]: [...(prev[ramoId] || []), newCausa],
     }))
   }
-  
+
   function updateNode(ramoId, nodeId, updates) {
     setLocalRami(prev => ({
       ...prev,
       [ramoId]: updateNodoRecursive(prev[ramoId], nodeId, updates),
     }))
   }
-  
+
   function addChild(ramoId, parentId) {
     const newChild = createNewNode()
     setLocalRami(prev => ({
@@ -55,7 +55,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
     }))
     setExpandedNodes(prev => new Set(prev).add(parentId))
   }
-  
+
   function removeNode(ramoId, nodeId) {
     if (!confirm('Rimuovere questo nodo e tutti i suoi figli?')) return
     setLocalRami(prev => ({
@@ -63,14 +63,14 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
       [ramoId]: removeNodoRecursive(prev[ramoId], nodeId),
     }))
   }
-  
+
   function toggleRootCause(ramoId, nodeId) {
     setLocalRami(prev => ({
       ...prev,
       [ramoId]: setRootCauseRecursive(prev[ramoId], nodeId),
     }))
   }
-  
+
   function toggleExpand(nodeId) {
     setExpandedNodes(prev => {
       const next = new Set(prev)
@@ -79,14 +79,13 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
       return next
     })
   }
-  
-  // Conta nodi totali ricorsivamente
+
   function countNodes(nodes) {
     return nodes.reduce((sum, n) => sum + 1 + countNodes(n.children || []), 0)
   }
   const totalCauses = Object.values(localRami).reduce((sum, arr) => sum + arr.length, 0)
   const totalNodes = Object.values(localRami).reduce((sum, arr) => sum + countNodes(arr), 0)
-  
+
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl shadow p-4 border-l-4 border-primary">
@@ -104,7 +103,7 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
           <span>{totalNodes - totalCauses} perché</span>
         </div>
       </div>
-      
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
         <div className="space-y-3">
           {RAMI.map(ramo => (
@@ -122,10 +121,10 @@ export default function IshikawaDiagram({ effetto = '', rami = {}, onChange }) {
             />
           ))}
         </div>
-        
+
         <div className="min-w-0 self-start rounded-xl bg-white p-3 shadow lg:sticky lg:top-4">
           <div className="text-xs font-bold uppercase text-gray-600 mb-2">
-            Diagramma a spina di pesce
+            Diagramma di Ishikawa
           </div>
           <FishboneSVG effetto={localEffetto} rami={RAMI} causeMap={localRami} />
         </div>
@@ -150,25 +149,25 @@ function RamoCard({
           )}
         </div>
         <button
+          type="button"
           onClick={onAddCausa}
           className="text-xs flex items-center gap-1 px-2 py-1 rounded bg-primary text-white hover:bg-primary-light"
         >
           <Plus size={12} /> Aggiungi causa
         </button>
       </div>
-      
-      <div className="p-3 space-y-2">
+
+      <div className="p-3 space-y-3">
         {cause.length === 0 ? (
           <div className="text-xs text-gray-400 italic text-center py-2">
             Nessuna causa
           </div>
         ) : (
-          cause.map(causa => (
-            <NodoView
+          cause.map((causa, index) => (
+            <CausaCard
               key={causa.id}
-              nodo={causa}
-              depth={0}
-              isCausa={true}
+              causa={causa}
+              index={index}
               expandedNodes={expandedNodes}
               onUpdate={onUpdate}
               onAddChild={onAddChild}
@@ -183,85 +182,91 @@ function RamoCard({
   )
 }
 
-// Componente ricorsivo: rappresenta una causa o un perché
-function NodoView({ nodo, depth, isCausa, expandedNodes, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
-  const hasChildren = nodo.children?.length > 0
-  const expanded = expandedNodes.has(nodo.id)
-  const tipoLabel = isCausa ? 'Causa' : `Perché`
+function rootButtonClass(nodo) {
+  if (!nodo.is_root_cause) return 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+  if (nodo.root_cause_stato === 'confermata') return 'bg-green-600 text-white'
+  if (nodo.root_cause_stato === 'scartata') return 'bg-gray-400 text-white'
+  return 'bg-yellow-500 text-white'
+}
 
-  
+function NodeActions({ nodo, onToggleRootCause, onAddChild, onRemove }) {
   return (
-    <div className="border rounded-lg overflow-hidden bg-gray-50">
-      <div className="flex min-w-0 items-center gap-1.5 p-2">
+    <>
+      <button
+        type="button"
+        onClick={() => onToggleRootCause(nodo.id)}
+        className={`shrink-0 p-1 rounded ${rootButtonClass(nodo)}`}
+        title={nodo.is_root_cause ? 'Rimuovi proposta di causa radice' : 'Proponi come causa radice'}
+        aria-label={nodo.is_root_cause ? 'Rimuovi proposta di causa radice' : 'Proponi come causa radice'}
+      >
+        <Target size={12} />
+      </button>
+      <button
+        type="button"
+        onClick={() => onAddChild(nodo.id)}
+        className="shrink-0 p-1 rounded bg-primary text-white hover:bg-primary-light"
+        title="Aggiungi un Perché"
+        aria-label="Aggiungi un Perché"
+      >
+        <Plus size={12} />
+      </button>
+      <button
+        type="button"
+        onClick={() => onRemove(nodo.id)}
+        className="shrink-0 p-1 text-red-500 hover:bg-red-50 rounded"
+        title="Rimuovi"
+        aria-label="Rimuovi"
+      >
+        <X size={14} />
+      </button>
+    </>
+  )
+}
+
+function CausaCard({ causa, index, expandedNodes, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
+  const children = causa.children || []
+  const hasChildren = children.length > 0
+  const collapsed = hasChildren && expandedNodes.has(causa.id)
+  const isRoot = causa.is_root_cause
+
+  return (
+    <div className={`rounded-lg border bg-white shadow-sm transition-shadow hover:shadow-md ${isRoot ? 'border-amber-400' : 'border-gray-300'}`}>
+      <div className={`flex min-w-0 items-center gap-2 rounded-t-lg border-l-4 px-2 py-2 ${isRoot ? 'border-amber-500 bg-amber-50' : 'border-primary bg-white'} ${hasChildren && !collapsed ? '' : 'rounded-b-lg'}`}>
         <button
-          onClick={() => onToggleExpand(nodo.id)}
-          className="text-gray-400 hover:text-gray-700 flex-shrink-0"
+          type="button"
+          onClick={() => onToggleExpand(causa.id)}
+          disabled={!hasChildren}
+          aria-label={collapsed ? 'Mostra i perché' : 'Nascondi i perché'}
+          className="flex-shrink-0 text-gray-400 hover:text-gray-700 disabled:opacity-30"
         >
-          {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
         </button>
-        
-        {!isCausa && (
-          <span className="text-[10px] font-bold uppercase text-gray-500 bg-gray-200 px-1.5 py-0.5 rounded flex-shrink-0">
-            {tipoLabel}
+        <span className="flex-shrink-0 rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold text-white">
+          C{index + 1}
+        </span>
+        <input
+          value={causa.label || ''}
+          onChange={(e) => onUpdate(causa.id, { label: e.target.value })}
+          placeholder="Descrivi la causa"
+          aria-label={`Causa ${index + 1}`}
+          className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-gray-900 focus:border-gray-300 focus:bg-white focus:outline-none"
+        />
+        {hasChildren && (
+          <span className="flex-shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+            {countWhys(children)} perché
           </span>
         )}
-        
-        <input
-          value={nodo.label || ''}
-          onChange={(e) => onUpdate(nodo.id, { label: e.target.value })}
-          placeholder={isCausa ? 'Causa' : 'Perché?'}
-          className={`min-w-0 flex-1 text-sm border-0 bg-transparent focus:outline-none focus:bg-white focus:border focus:rounded px-2 py-1 ${
-            nodo.is_root_cause ? 'font-bold text-gray-900' : ''
-          }`}
-        />
-        
-        {isCausa && (
-          <VotingPallini
-            value={nodo.voti || 0}
-            onChange={(v) => onUpdate(nodo.id, { voti: v })}
-          />
-        )}
-
-        <button
-          onClick={() => onToggleRootCause(nodo.id)}
-                   className={`shrink-0 p-1 rounded ${
-            nodo.is_root_cause
-              ? nodo.root_cause_stato === 'confermata'
-                ? 'bg-green-600 text-white'
-                : nodo.root_cause_stato === 'scartata'
-                  ? 'bg-gray-400 text-white'
-                  : 'bg-yellow-500 text-white'
-              : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-          }`}
-          title={nodo.is_root_cause ? 'Rimuovi proposta di causa radice' : 'Proponi come causa radice'}
-        >
-          <Target size={12} />
-        </button>
-        
-        <button
-          onClick={() => onAddChild(nodo.id)}
-          className="shrink-0 p-1 rounded bg-primary text-white hover:bg-primary-light"
-          title="Aggiungi un Perché figlio"
-        >
-          <Plus size={12} />
-        </button>
-        
-        <button
-          onClick={() => onRemove(nodo.id)}
-          className="shrink-0 p-1 text-red-500 hover:bg-red-50 rounded"
-        >
-          <X size={14} />
-        </button>
+        <VotingPallini value={causa.voti || 0} onChange={(v) => onUpdate(causa.id, { voti: v })} />
+        <NodeActions nodo={causa} onToggleRootCause={onToggleRootCause} onAddChild={onAddChild} onRemove={onRemove} />
       </div>
-      
-      {(expanded || hasChildren) && hasChildren && (
-        <div className="space-y-1 pb-2 pl-3 pr-2">
-          {nodo.children.map(child => (
-            <NodoView
+
+      {hasChildren && !collapsed && (
+        <div className="rounded-b-lg border-t border-gray-200 bg-gray-50/60 px-2 pb-2 pt-1">
+          {children.map(child => (
+            <WhyNode
               key={child.id}
               nodo={child}
-              depth={depth + 1}
-              isCausa={false}
+              depth={1}
               expandedNodes={expandedNodes}
               onUpdate={onUpdate}
               onAddChild={onAddChild}
@@ -276,11 +281,69 @@ function NodoView({ nodo, depth, isCausa, expandedNodes, onUpdate, onAddChild, o
   )
 }
 
+function WhyNode({ nodo, depth, expandedNodes, onUpdate, onAddChild, onRemove, onToggleRootCause, onToggleExpand }) {
+  const children = nodo.children || []
+  const hasChildren = children.length > 0
+  const collapsed = hasChildren && expandedNodes.has(nodo.id)
+  const isRoot = nodo.is_root_cause
+  const tone = WHY_TONES[Math.min(depth - 1, WHY_TONES.length - 1)]
+
+  return (
+    <div className="relative mt-1.5 pl-5">
+      <span aria-hidden="true" className="absolute left-2 top-0 bottom-0 w-px bg-gray-300" />
+      <span aria-hidden="true" className="absolute left-2 top-5 h-px w-3 bg-gray-300" />
+      <div
+        className={`flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 ${isRoot ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}`}
+        style={isRoot ? undefined : { backgroundColor: tone }}
+      >
+        <button
+          type="button"
+          onClick={() => onToggleExpand(nodo.id)}
+          disabled={!hasChildren}
+          aria-label={collapsed ? 'Mostra i perché successivi' : 'Nascondi i perché successivi'}
+          className="flex-shrink-0 text-gray-400 hover:text-gray-700 disabled:opacity-30"
+        >
+          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+        </button>
+        <span className="flex-shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-gray-600">
+          Perché {depth}
+        </span>
+        <input
+          value={nodo.label || ''}
+          onChange={(e) => onUpdate(nodo.id, { label: e.target.value })}
+          placeholder="Perché?"
+          aria-label={`Perché ${depth}`}
+          className={`min-w-0 flex-1 rounded border border-transparent bg-transparent px-2 py-1 text-sm focus:border-gray-300 focus:bg-white focus:outline-none ${isRoot ? 'font-bold text-gray-900' : 'text-gray-800'}`}
+        />
+        <NodeActions nodo={nodo} onToggleRootCause={onToggleRootCause} onAddChild={onAddChild} onRemove={onRemove} />
+      </div>
+      {hasChildren && !collapsed && children.map(child => (
+        <WhyNode
+          key={child.id}
+          nodo={child}
+          depth={depth + 1}
+          expandedNodes={expandedNodes}
+          onUpdate={onUpdate}
+          onAddChild={onAddChild}
+          onRemove={onRemove}
+          onToggleRootCause={onToggleRootCause}
+          onToggleExpand={onToggleExpand}
+        />
+      ))}
+    </div>
+  )
+}
+
+function countWhys(nodes) {
+  return nodes.reduce((sum, n) => sum + 1 + countWhys(n.children || []), 0)
+}
+
 function VotingPallini({ value, onChange }) {
   return (
     <div className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map(n => (
         <button
+          type="button"
           key={n}
           onClick={() => onChange(value === n ? 0 : n)}
           className="w-2.5 h-2.5 rounded-full border transition-all"
@@ -289,13 +352,13 @@ function VotingPallini({ value, onChange }) {
             borderColor: n <= value ? PRIMARY_COLOR : '#d1d5db',
           }}
           title={`Voto ${n}/5`}
+          aria-label={`Voto ${n} su 5`}
         />
       ))}
     </div>
   )
 }
 
-// Fishbone SVG (invariato dalla versione precedente, mostra solo le cause primarie)
 function FishboneSVG({ effetto, rami, causeMap }) {
   const width = 600
   const height = 440
@@ -304,7 +367,6 @@ function FishboneSVG({ effetto, rami, causeMap }) {
   const effectX = 478
   const effectWidth = 110
   const problem = String(effetto || '').trim() || 'Effetto'
-
   const renderRamo = (ramo, i, sopra) => {
     const x = 186 + i * 131
     const tipX = x - 65
@@ -340,10 +402,9 @@ function FishboneSVG({ effetto, rami, causeMap }) {
       </g>
     )
   }
-
   return (
-    <div className="max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" role="region" aria-label="Diagramma a spina di pesce" tabIndex={0}>
-      <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full min-w-[500px]" role="img" aria-label={`Diagramma a spina di pesce: ${problem}`}>
+    <div className="max-w-full overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" role="region" aria-label="Diagramma di Ishikawa" tabIndex={0}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full min-w-[500px]" role="img" aria-label={`Diagramma di Ishikawa: ${problem}`}>
         <line x1="32" y1={centerY} x2={spineEnd} y2={centerY} stroke={NEUTRAL_COLOR} strokeWidth="3" />
         <polygon points={`${spineEnd},${centerY - 8} ${spineEnd + 20},${centerY} ${spineEnd},${centerY + 8}`} fill={NEUTRAL_COLOR} />
         {rami.slice(0, 3).map((ramo, i) => renderRamo(ramo, i, true))}
@@ -362,9 +423,6 @@ function FishboneSVG({ effetto, rami, causeMap }) {
   )
 }
 
-// ──────────────────────────────────────────────────────────
-// HELPERS — manipolazione albero
-// ──────────────────────────────────────────────────────────
 function createNewNode() {
   return {
     id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -415,4 +473,3 @@ function setRootCauseRecursive(nodes, nodeId) {
     }
   })
 }
-
