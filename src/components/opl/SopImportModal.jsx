@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Trash2, Upload, X } from 'lucide-react'
 import api from '../../services/api'
 import { useConfigurations } from '../../hooks/useConfigurations'
+import UserPicker from '../UserPicker'
+import { useAuth } from '../../context/AuthContext'
 
 const formatMb = bytes => `${((bytes || 0) / 1024 / 1024).toFixed(2)} MB`
 
@@ -15,6 +17,7 @@ export default function SopImportModal({ onClose, onImported, initial = {} }) {
   const [reparti, setReparti] = useState([])
   const fileRef = useRef(null)
   const { items: categorie } = useConfigurations('categorie_documento')
+  const { user } = useAuth()
 
   const selected = items[selectedIndex]
   const successCount = useMemo(() => items.filter(item => !item.error).length, [items])
@@ -78,7 +81,7 @@ export default function SopImportModal({ onClose, onImported, initial = {} }) {
       const analyzed = (response.data.items || []).map(item => (
         item.error
           ? item
-          : { ...item, reparto: initial.reparto || '', linea: initial.linea || '', macchina: initial.macchina || '' }
+          : { ...item, reparto: initial.reparto || '', linea: initial.linea || '', macchina: initial.macchina || '', autore_id: user?.id || '', autore_nome: user?.full_name || user?.username || '' }
       ))
       setItems(analyzed)
       setSelectedIndex(0)
@@ -106,7 +109,7 @@ export default function SopImportModal({ onClose, onImported, initial = {} }) {
     setItems(current => current.map(item => (
       item.imported || item.error
         ? item
-        : { ...item, reparto: selected.reparto || '', linea: selected.linea || '', macchina: selected.macchina || '' }
+        : { ...item, reparto: selected.reparto || '', linea: selected.linea || '', macchina: selected.macchina || '', autore_id: selected.autore_id || '', autore_nome: selected.autore_nome || '' }
     )))
   }
 
@@ -136,6 +139,8 @@ export default function SopImportModal({ onClose, onImported, initial = {} }) {
       reparto: item.reparto,
       linea: item.linea,
       macchina: item.macchina,
+      autore_id: item.autore_id || '',
+      autore_nome: item.autore_nome || '',
     }))
     setImporting(true)
     try {
@@ -295,9 +300,19 @@ export default function SopImportModal({ onClose, onImported, initial = {} }) {
                     </div>
                     {items.filter(item => !item.error && !item.imported).length > 1 && (
                       <button type="button" onClick={applyLocationToAll} disabled={!selected.reparto} className="text-xs text-amber-800 hover:underline disabled:opacity-40">
-                        Applica reparto, linea e macchina a tutte le SOP
+                        Applica reparto, linea, macchina e autore a tutte le SOP
                       </button>
                     )}
+                    <div>
+                      <span className="block text-xs font-medium text-gray-600 mb-1">Autore</span>
+                      <UserPicker
+                        value={selected.autore_nome ? { id: selected.autore_id || null, name: selected.autore_nome } : null}
+                        onChange={picked => updateSelected({ autore_id: picked?.id || '', autore_nome: picked?.name || '' })}
+                        mode="single"
+                        placeholder="Cerca autore..."
+                        disabled={selected.imported}
+                      />
+                    </div>
                     <Field label="Codice storico" value={selected.numero_originale} onChange={value => updateSelected({ numero_originale: value })} />
                     {selected.warnings?.length > 0 && !selected.imported && (
                       <div className="text-xs text-amber-700 space-y-0.5">

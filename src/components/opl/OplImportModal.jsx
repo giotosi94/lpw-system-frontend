@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Trash2, Upload, X } from 'lucide-react'
 import api from '../../services/api'
 import { useConfigurations } from '../../hooks/useConfigurations'
+import UserPicker from '../UserPicker'
 
 const formatMb = bytes => `${((bytes || 0) / 1024 / 1024).toFixed(2)} MB`
 
@@ -181,6 +182,8 @@ export default function OplImportModal({ onClose, onImported }) {
       linea: item.linea,
       data_documento: item.data_documento,
       categoria: item.categoria,
+      autore_id: item.autore_id || '',
+      autore_nome: item.autore_nome || '',
     }))
     setImporting(true)
     try {
@@ -328,6 +331,17 @@ export default function OplImportModal({ onClose, onImported }) {
                       <Field label="Linea" value={selected.linea} onChange={value => updateSelected('linea', value)} />
                     </div>
                     <Field label="Data" type="date" value={selected.data_documento} onChange={value => updateSelected('data_documento', value)} />
+                    <div>
+                      <span className="block text-xs font-medium text-gray-600 mb-1">Autore</span>
+                      <UserPicker
+                        value={selected.autore_nome ? { id: selected.autore_id || null, name: selected.autore_nome } : null}
+                        onChange={picked => { updateSelected('autore_id', picked?.id || ''); updateSelected('autore_nome', picked?.name || '') }}
+                        mode="single"
+                        placeholder="Cerca autore..."
+                        disabled={selected.imported}
+                      />
+                      {selected.compilato_da && !selected.autore_nome && <p className="text-xs text-gray-500 mt-1">Nell'Excel: {selected.compilato_da}</p>}
+                    </div>
                     <p className="text-xs text-gray-500">Codice storico: {selected.numero_originale || 'non rilevato'}</p>
                     {selected.duplicate && (
                       <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">

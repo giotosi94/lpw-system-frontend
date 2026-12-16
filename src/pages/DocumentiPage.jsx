@@ -7,6 +7,7 @@ import OplPublishModal from '../components/opl/OplPublishModal'
 import SopImportModal from '../components/opl/SopImportModal'
 import OplReadReportModal from '../components/opl/OplReadReportModal'
 import OplImportModal from '../components/opl/OplImportModal'
+import UserPicker from '../components/UserPicker'
 import {
   DocumentoQuizModal,
   DocumentoQrModal,
@@ -755,6 +756,7 @@ function EditModal({ doc, onClose, onSaved }) {
     linea: doc.linea || '',
     macchina: doc.macchina || '',
     autore: doc.autore || '',
+    autore_id: doc.autore_id || '',
     descrizione: doc.descrizione || '',
     stato: doc.stato || 'Bozza',
   })
@@ -857,7 +859,15 @@ function DocumentFields({ form, setForm, categorie }) {
           options={categorie.map(c => c.label)}
           onChange={value => set('categoria', value)}
         />
-        {text('Autore', 'autore')}
+        <div>
+            <span className="block text-sm font-medium mb-1">Autore</span>
+            <UserPicker
+              value={form.autore ? { id: form.autore_id || null, name: form.autore } : null}
+              onChange={picked => setForm(current => ({ ...current, autore_id: picked?.id || '', autore: picked?.name || '' }))}
+              mode="single"
+              placeholder="Cerca autore..."
+            />
+          </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <SelectField
