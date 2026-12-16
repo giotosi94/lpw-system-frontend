@@ -5,7 +5,7 @@ import { useConfigurations } from '../../hooks/useConfigurations'
 
 const formatMb = bytes => `${((bytes || 0) / 1024 / 1024).toFixed(2)} MB`
 
-export default function SopImportModal({ onClose, onImported }) {
+export default function SopImportModal({ onClose, onImported, initial = {} }) {
   const [files, setFiles] = useState([])
   const [items, setItems] = useState([])
   const [analyzing, setAnalyzing] = useState(false)
@@ -75,7 +75,12 @@ export default function SopImportModal({ onClose, onImported }) {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 300000,
       })
-      setItems(response.data.items || [])
+      const analyzed = (response.data.items || []).map(item => (
+        item.error
+          ? item
+          : { ...item, reparto: initial.reparto || '', linea: initial.linea || '', macchina: initial.macchina || '' }
+      ))
+      setItems(analyzed)
       setSelectedIndex(0)
     } catch (error) {
       alert('Errore analisi: ' + (error.response?.data?.detail || error.message))
