@@ -49,7 +49,7 @@ function NuovaRiunione({ onClose, onCreata }) {
   )
 }
 
-export default function SteeringRiunioni({ riunioneId, onApri, onIndietro, onVaiHotIssues }) {
+export default function SteeringRiunioni({ riunioneId, onApri, onIndietro }) {
   const [riunioni, setRiunioni] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -70,7 +70,7 @@ export default function SteeringRiunioni({ riunioneId, onApri, onIndietro, onVai
 
   useEffect(() => { if (!riunioneId) load() }, [load, riunioneId])
 
-  if (riunioneId) return <SteeringRiunioneDettaglio key={riunioneId} riunioneId={riunioneId} onIndietro={onIndietro} onVaiHotIssues={onVaiHotIssues} />
+  if (riunioneId) return <SteeringRiunioneDettaglio key={riunioneId} riunioneId={riunioneId} onIndietro={onIndietro} />
   if (loading && !riunioni) return <div className="lpw-card p-12 text-center text-gray-400">Caricamento riunioni...</div>
   if (error && !riunioni) {
     return (
@@ -83,21 +83,20 @@ export default function SteeringRiunioni({ riunioneId, onApri, onIndietro, onVai
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-gray-600">Ogni riunione conserva decisioni, azioni, hot issues create e lo scatto dei semafori alla chiusura.</p>
+      <div className="flex justify-end">
         <button type="button" onClick={() => setNuova(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm text-white hover:bg-primary-light"><Plus size={15} /> Nuova riunione</button>
       </div>
       <div className="lpw-card relative overflow-x-auto">
-        <table className="w-full text-sm" style={{ tableLayout: 'fixed', minWidth: 760 }}>
+        <table className="w-full text-sm" style={{ tableLayout: 'fixed', minWidth: 720 }}>
           <caption className="sr-only">Elenco delle riunioni dello steering committee</caption>
-          <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 100 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 80 }} /></colgroup>
+          <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 100 }} /><col style={{ width: 150 }} /><col style={{ width: 80 }} /></colgroup>
           <thead className="bg-background/70">
             <tr className="text-left text-gray-500 border-b border-warm-border">
-              <th className="px-3 py-4 font-semibold">Data</th><th className="px-3 py-4 font-semibold">Riunione</th><th className="px-3 py-4 font-semibold">Stato</th><th className="px-3 py-4 font-semibold">Presenti</th><th className="px-3 py-4 font-semibold">Decisioni</th><th className="px-3 py-4 font-semibold">Azioni (fatte)</th><th className="px-3 py-4 font-semibold">Hot issues</th><th className="px-3 py-4"><span className="sr-only">Azioni</span></th>
+              <th className="px-3 py-4 font-semibold">Data</th><th className="px-3 py-4 font-semibold">Riunione</th><th className="px-3 py-4 font-semibold">Stato</th><th className="px-3 py-4 font-semibold">Presenti</th><th className="px-3 py-4 font-semibold">Decisioni</th><th className="px-3 py-4 font-semibold">Azioni con Action Plan</th><th className="px-3 py-4"><span className="sr-only">Azioni</span></th>
             </tr>
           </thead>
           <tbody>
-            {riunioni.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-gray-500">Nessuna riunione. Premi “Nuova riunione” per cominciare.</td></tr>}
+            {riunioni.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-gray-500">Nessuna riunione.</td></tr>}
             {riunioni.map(riunione => {
               const stato = infoStatoRiunione(riunione.stato)
               return (
@@ -107,8 +106,7 @@ export default function SteeringRiunioni({ riunioneId, onApri, onIndietro, onVai
                   <td className="px-3 py-3"><span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ color: stato.color, backgroundColor: stato.background }}>{stato.label}</span></td>
                   <td className="px-3 py-3">{riunione.presenti}</td>
                   <td className="px-3 py-3">{riunione.decisioni}</td>
-                  <td className="px-3 py-3">{riunione.azioni ? `${riunione.azioni} (${riunione.azioni_fatte})` : '—'}</td>
-                  <td className="px-3 py-3">{riunione.hot_issues || '—'}</td>
+                  <td className="px-3 py-3">{riunione.azioni ? `${riunione.azioni_validate} su ${riunione.azioni}` : '—'}</td>
                   <td className="px-3 py-3 text-right"><button type="button" onClick={event => { event.stopPropagation(); onApri(riunione._id) }} aria-label={`Apri la riunione ${riunione.titolo}`} className="rounded-lg border border-warm-border bg-white px-3 py-1 text-xs text-gray-700 hover:bg-gray-50">Apri</button></td>
                 </tr>
               )
