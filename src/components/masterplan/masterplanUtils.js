@@ -29,7 +29,8 @@ export const COLUMN_META = {
 }
 
 export const CUSTOM_META = { width: 150, min: 80 }
-export const ACTIONS_WIDTH = 92
+export const ACTIONS_WIDTH_VIEW = 52
+export const ACTIONS_WIDTH_EDIT = 92
 export const COLUMN_MAX_WIDTH = 900
 export const WIDTHS_STORAGE_KEY = 'lpw_masterplan_column_widths_v1'
 
