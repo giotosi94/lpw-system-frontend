@@ -12,6 +12,12 @@ export const STATI_RIUNIONE = {
   chiusa: { label: 'Chiusa', color: '#166534', background: '#dcfce7' },
 }
 
+export const DESTINAZIONI = {
+  hot_issue: 'Hot issue',
+  decisione: 'Decisione',
+  azione: 'Azione',
+}
+
 export function infoStatoRiunione(stato) {
   return STATI_RIUNIONE[stato] || STATI_RIUNIONE.aperta
 }
@@ -47,6 +53,23 @@ export function raggruppaArgomenti(sezioni) {
   return gruppi
 }
 
+export function raggruppaPerPilastro(voci, pillars) {
+  const elenco = Array.isArray(pillars) ? pillars : []
+  const ordine = new Map(elenco.map((pilastro, indice) => [pilastro._id, indice]))
+  const gruppi = new Map()
+  ;(voci || []).forEach(voce => {
+    const id = voce.pillar_id && ordine.has(voce.pillar_id) ? voce.pillar_id : ''
+    if (!gruppi.has(id)) gruppi.set(id, [])
+    gruppi.get(id).push(voce)
+  })
+  const risultato = [...gruppi.entries()]
+    .filter(([id]) => id)
+    .sort((a, b) => ordine.get(a[0]) - ordine.get(b[0]))
+    .map(([id, lista]) => ({ pillar: elenco.find(pilastro => pilastro._id === id), voci: lista }))
+  if (gruppi.has('')) risultato.push({ pillar: null, voci: gruppi.get('') })
+  return risultato
+}
+
 export function statiNuoviActionPlan(stati) {
   const elenco = (Array.isArray(stati) ? stati : []).filter(voce => voce && voce.label && !voce.is_terminal).map(voce => voce.label)
   return elenco.length ? elenco : ['Aperto']
@@ -69,7 +92,7 @@ export function formActionPlan(azione, riunione, stati) {
     descrizione: descrizionePredefinita(riunione),
     responsabile: null,
     scadenza: '',
-    pillar_id: '',
+    pillar_id: azione.pillar_id || '',
     stato: statoIniziale(stati),
   }
 }
@@ -97,6 +120,13 @@ export function payloadActionPlan(form) {
     payload.pillar_id = form.pillar_id
   }
   return payload
+}
+
+export function validaVoce(testo) {
+  const pulito = (testo || '').trim()
+  if (!pulito) return 'Il testo è obbligatorio.'
+  if (pulito.length > 1000) return 'Il testo è troppo lungo (massimo 1000 caratteri).'
+  return ''
 }
 
 export function riepilogoImportazione(esito) {
