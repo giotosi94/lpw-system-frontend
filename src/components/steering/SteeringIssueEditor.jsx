@@ -7,8 +7,8 @@ import { STATI_ISSUE, emptyIssue, formToPayload, issueToForm } from './steeringU
 
 const ETICHETTA_TIPO = { kaizen: 'Kaizen', action_plan: 'Action Plan' }
 
-export default function SteeringIssueEditor({ issue, pillarId, pillars, onClose, onSave }) {
-  const [form, setForm] = useState(() => (issue ? issueToForm(issue) : emptyIssue(pillarId)))
+export default function SteeringIssueEditor({ issue, iniziale, sottotitolo, pillarId, pillars, onClose, onSave }) {
+  const [form, setForm] = useState(() => (issue ? issueToForm(issue) : { ...emptyIssue(pillarId), ...(iniziale || {}) }))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [tipoRicerca, setTipoRicerca] = useState(null)
@@ -83,7 +83,7 @@ export default function SteeringIssueEditor({ issue, pillarId, pillars, onClose,
   }
 
   return (
-    <Modal title={issue ? 'Modifica hot issue' : 'Nuova hot issue'} subtitle={issue ? issue.titolo : 'Steering committee'} onClose={onClose} wide>
+    <Modal title={issue ? 'Modifica hot issue' : 'Nuova hot issue'} subtitle={issue ? issue.titolo : sottotitolo || 'Steering committee'} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Titolo *">
           <input autoFocus value={form.titolo} onChange={event => set({ titolo: event.target.value })} maxLength={200} className={inputClass} />
