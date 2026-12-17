@@ -1,5 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useRef } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ClipboardList, Users } from 'lucide-react'
 import { usePillars } from '../hooks/usePillars'
+import TempioIcon from '../components/TempioIcon'
+import MasterplanTab from '../components/masterplan/MasterplanTab'
+import SteeringTab from '../components/masterplan/SteeringTab'
 
 const COLUMNS = [
   { key: 'AM', label: 'AM', lines: ['AUTONOMOUS', 'MAINTENANCE'], color: '#f39200', match: ['AM'] },
@@ -16,6 +21,11 @@ const COLUMNS = [
   { key: 'E', label: 'E', lines: ['ENVIRONMENT'], color: '#6aa121', match: ['ENV', 'E'] },
 ]
 
+const VISTE = [
+  { id: 'pilastri', label: 'Pilastri', Icon: TempioIcon },
+  { id: 'masterplan', label: 'Masterplan progetti', Icon: ClipboardList },
+  { id: 'steering', label: 'Steering committee', Icon: Users },
+]
 const COST = { key: 'COST', label: 'COST', lines: ['COST DEPLOYMENT'], color: '#9a7524', match: ['COST'] }
 
 const X0 = 40
@@ -160,11 +170,14 @@ function Temple({ items, onOpen, onHoshin }) {
 const CSS = `
 .pillar-temple{max-width:1220px;margin:0;color:#111827}
 .pillar-temple *{box-sizing:border-box}
-.pt-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}
+.pillar-temple.pt-wide{max-width:none}
+.pt-head{margin-bottom:16px}
 .pt-head h1{margin:0;font-size:24px;font-weight:700;letter-spacing:-.4px;color:#111827}
-.pt-head p{margin:2px 0 0;font-size:13px;color:#6b7280}
-.pt-count{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;font-size:12px;font-weight:600;color:#374151}
-.pt-count i{width:7px;height:7px;border-radius:999px;background:#16a34a}
+.pt-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;border-bottom:1px solid #e5e7eb}
+.pt-tab{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;font-size:14px;font-weight:600;color:#6b7280;cursor:pointer;transition:color .15s ease,border-color .15s ease}
+.pt-tab:hover{color:#111827}
+.pt-tab:focus-visible{outline:2px solid #b8913a;outline-offset:-2px;border-radius:6px}
+.pt-tab-on{color:#111827;border-bottom-color:#b8913a}
 .pt-stage{padding:16px;border-radius:16px;border:1px solid #e5e7eb;background:#fff;box-shadow:0 1px 2px rgba(17,24,39,.04),0 12px 32px -18px rgba(17,24,39,.18)}
 .pt-svg{display:block;width:100%;height:auto}
 .pt-title,.pt-name,.pt-sigla{font-family:Arial,Helvetica,sans-serif;font-weight:800}
@@ -187,11 +200,13 @@ const CSS = `
 .pillar-item .item-name{font-size:13px;color:#4b5563;overflow-wrap:anywhere}
 .pillar-item.pt-off{opacity:.5;cursor:not-allowed}
 .pillar-item.pt-on:hover,.pillar-item.pt-on:focus-visible{border-color:var(--accent);outline:none}
-@media(prefers-reduced-motion:reduce){.pt-col,.pt-hot{transition:none}.pt-col.pt-on:hover,.pt-col.pt-on:focus-visible{transform:none}}
+@media(prefers-reduced-motion:reduce){.pt-col,.pt-hot,.pt-tab{transition:none}.pt-col.pt-on:hover,.pt-col.pt-on:focus-visible{transform:none}}
 `
 
 export default function PillarListPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabRefs = useRef({})
   const { pillars, loading } = usePillars(true)
   const items = Array.isArray(pillars) ? pillars : []
   const costPillar = findPillar(items, COST)
@@ -199,56 +214,111 @@ export default function PillarListPage() {
   COLUMNS.forEach(column => { const found = findPillar(items, column); if (found) matched.add(found._id) })
   if (costPillar) matched.add(costPillar._id)
   const others = items.filter(item => item.attivo !== false && !matched.has(item._id))
-  const activeCount = matched.size
+  const richiesta = searchParams.get('vista')
+  const vista = VISTE.some(voce => voce.id === richiesta) ? richiesta : 'pilastri'
 
   const openPillar = pillar => navigate(`/pillars/${pillar._id}`)
 
+  function apriVista(id) {
+    const prossimi = new URLSearchParams(searchParams)
+    if (id === 'pilastri') prossimi.delete('vista')
+    else prossimi.set('vista', id)
+    setSearchParams(prossimi)
+  }
+
+  function tastoTab(event, indice) {
+    let destinazione = null
+    if (event.key === 'ArrowRight') destinazione = (indice + 1) % VISTE.length
+    else if (event.key === 'ArrowLeft') destinazione = (indice - 1 + VISTE.length) % VISTE.length
+    else if (event.key === 'Home') destinazione = 0
+    else if (event.key === 'End') destinazione = VISTE.length - 1
+    if (destinazione === null) return
+    event.preventDefault()
+    apriVista(VISTE[destinazione].id)
+    const nodo = tabRefs.current[VISTE[destinazione].id]
+    if (nodo) nodo.focus()
+  }
+
   return (
-    <div className="pillar-temple" data-layout="pillar-temple-svg">
+    <div className={`pillar-temple${vista === 'pilastri' ? '' : ' pt-wide'}`} data-layout="pillar-temple-svg">
       <style>{CSS}</style>
       <div className="pt-head">
-        <div>
-          <h1>Pillars TPM</h1>
-          <p>Lindt Performance Way · seleziona un pilastro per aprirlo</p>
+        <h1>Pillars TPM</h1>
+        <div className="pt-tabs" role="tablist" aria-label="Sezioni di Pillars TPM">
+          {VISTE.map((voce, indice) => {
+            const attiva = voce.id === vista
+            return (
+              <button
+                key={voce.id}
+                id={`pt-tab-${voce.id}`}
+                type="button"
+                role="tab"
+                aria-selected={attiva}
+                aria-controls={`pt-panel-${voce.id}`}
+                tabIndex={attiva ? 0 : -1}
+                ref={nodo => { tabRefs.current[voce.id] = nodo }}
+                className={`pt-tab${attiva ? ' pt-tab-on' : ''}`}
+                onClick={() => apriVista(voce.id)}
+                onKeyDown={event => tastoTab(event, indice)}
+              >
+                <voce.Icon size={17} aria-hidden="true" />
+                {voce.label}
+              </button>
+            )
+          })}
         </div>
-        {!loading && <span className="pt-count"><i aria-hidden="true" />{activeCount} pilastri attivi</span>}
       </div>
-      {loading ? (
-        <p role="status" className="text-sm text-gray-500">Caricamento pilastri...</p>
-      ) : (
-        <>
-          <div className="pt-stage">
-            <Temple items={items} onOpen={openPillar} onHoshin={() => navigate('/pillars/hoshin')} />
-          </div>
-          <div className="pillar-list" role="list">
-            {[...COLUMNS, COST].map(definition => {
-              const pillar = findPillar(items, definition)
-              const body = (
-                <>
-                  {pillar?.icon_image && <img src={pillar.icon_image} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden' }} />}
-                  <span className="item-sigla">{definition.label}</span>
-                  <span className="item-name">{definition.lines.join(' ')}</span>
-                </>
-              )
-              const style = { '--accent': definition.color }
-              return pillar
-                ? <Link key={definition.key} role="listitem" to={`/pillars/${pillar._id}`} className="pillar-item pt-on" style={style}>{body}</Link>
-                : <span key={definition.key} role="listitem" className="pillar-item pt-off" title="Non configurato" style={style}>{body}</span>
-            })}
-          </div>
-          {others.length > 0 && (
-            <div className="mt-6">
-              <h2 className="text-sm font-semibold text-gray-600 mb-2">Altri pilastri</h2>
-              {others.map(item => (
-                <Link key={item._id} to={`/pillars/${item._id}`} className="pillar-item pt-on">
-                  {item.icon_image && <img src={item.icon_image} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden' }} />}
-                  <span className="item-sigla">{item.sigla}</span>
-                  <span className="item-name">{item.label}</span>
-                </Link>
-              ))}
+
+      {vista === 'pilastri' && (
+        <div role="tabpanel" id="pt-panel-pilastri" aria-labelledby="pt-tab-pilastri">
+        {loading ? (
+          <p role="status" className="text-sm text-gray-500">Caricamento pilastri...</p>
+        ) : (
+          <>
+            <div className="pt-stage">
+              <Temple items={items} onOpen={openPillar} onHoshin={() => navigate('/pillars/hoshin')} />
             </div>
-          )}
-        </>
+            <div className="pillar-list" role="list">
+              {[...COLUMNS, COST].map(definition => {
+                const pillar = findPillar(items, definition)
+                const body = (
+                  <>
+                    {pillar?.icon_image && <img src={pillar.icon_image} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden' }} />}
+                    <span className="item-sigla">{definition.label}</span>
+                    <span className="item-name">{definition.lines.join(' ')}</span>
+                  </>
+                )
+                const style = { '--accent': definition.color }
+                return pillar
+                  ? <Link key={definition.key} role="listitem" to={`/pillars/${pillar._id}`} className="pillar-item pt-on" style={style}>{body}</Link>
+                  : <span key={definition.key} role="listitem" className="pillar-item pt-off" title="Non configurato" style={style}>{body}</span>
+              })}
+            </div>
+            {others.length > 0 && (
+              <div className="mt-6">
+                <h2 className="text-sm font-semibold text-gray-600 mb-2">Altri pilastri</h2>
+                {others.map(item => (
+                  <Link key={item._id} to={`/pillars/${item._id}`} className="pillar-item pt-on">
+                    {item.icon_image && <img src={item.icon_image} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden' }} />}
+                    <span className="item-sigla">{item.sigla}</span>
+                    <span className="item-name">{item.label}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        </div>
+      )}
+      {vista === 'masterplan' && (
+        <div role="tabpanel" id="pt-panel-masterplan" aria-labelledby="pt-tab-masterplan">
+          <MasterplanTab />
+        </div>
+      )}
+      {vista === 'steering' && (
+        <div role="tabpanel" id="pt-panel-steering" aria-labelledby="pt-tab-steering">
+          <SteeringTab />
+        </div>
       )}
     </div>
   )
