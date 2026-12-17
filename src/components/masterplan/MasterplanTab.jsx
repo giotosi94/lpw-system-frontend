@@ -8,7 +8,8 @@ import MasterplanConfig from './MasterplanConfig'
 import MasterplanEditor from './MasterplanEditor'
 import MasterplanImport from './MasterplanImport'
 import {
-  ACTIONS_WIDTH,
+  ACTIONS_WIDTH_EDIT,
+  ACTIONS_WIDTH_VIEW,
   anniDisponibili,
   clampWidth,
   clearStoredWidths,
@@ -167,9 +168,10 @@ export default function MasterplanTab() {
     if (filtri.anno && data && !anni.includes(filtri.anno)) setFiltri(corrente => ({ ...corrente, anno: '' }))
   }, [anni, data, filtri.anno])
 
-  const fitted = useMemo(() => fitWidths(colonne, disponibile - (editMode ? ACTIONS_WIDTH : 0)), [colonne, disponibile, editMode])
+  const azioniWidth = editMode ? ACTIONS_WIDTH_EDIT : ACTIONS_WIDTH_VIEW
+  const fitted = useMemo(() => fitWidths(colonne, disponibile - azioniWidth), [colonne, disponibile, azioniWidth])
   const larghezza = key => manuali[key] ?? fitted[key] ?? metaColonna(key).width
-  const larghezzaTabella = colonne.reduce((somma, colonna) => somma + larghezza(colonna.key), editMode ? ACTIONS_WIDTH : 0)
+  const larghezzaTabella = colonne.reduce((somma, colonna) => somma + larghezza(colonna.key), azioniWidth)
 
   function ridimensiona(key, valore, persisti) {
     const correnti = Object.fromEntries(colonne.map(colonna => [colonna.key, larghezza(colonna.key)]))
@@ -328,12 +330,12 @@ export default function MasterplanTab() {
       {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
       {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
 
-      <div ref={wrapRef} className="lpw-card overflow-x-auto">
+      <div ref={wrapRef} className="lpw-card relative overflow-x-auto">
         <table className="text-sm" style={{ tableLayout: 'fixed', width: larghezzaTabella }}>
           <caption className="sr-only">Masterplan progetti</caption>
           <colgroup>
             {colonne.map(colonna => <col key={colonna.key} style={{ width: larghezza(colonna.key) }} />)}
-            {editMode && <col style={{ width: ACTIONS_WIDTH }} />}
+            <col style={{ width: azioniWidth }} />
           </colgroup>
           <thead className="bg-background/70">
             <tr className="text-left text-gray-500 border-b border-warm-border">
@@ -356,30 +358,32 @@ export default function MasterplanTab() {
                   </th>
                 )
               })}
-              {editMode && <th className="px-3 py-4"><span className="sr-only">Azioni</span></th>}
+              <th className="px-2 py-4"><span className="sr-only">Azioni</span></th>
             </tr>
           </thead>
           <tbody>
             {visibili.length === 0 && (
               <tr>
-                <td colSpan={colonne.length + (editMode ? 1 : 0)} className="px-3 py-10 text-center text-gray-500">
+                <td colSpan={colonne.length + 1} className="px-3 py-10 text-center text-gray-500">
                   {righe.length === 0 ? 'Nessun progetto nel Masterplan. Premi “Modifica” per aggiungere il primo o importarli da Excel.' : 'Nessun progetto corrisponde ai filtri.'}
                 </td>
               </tr>
             )}
             {visibili.map(riga => (
-              <tr key={riga._id} className={`border-t border-warm-border align-top hover:bg-background/60 ${riga.chiuso ? 'text-gray-500' : ''}`}>
+              <tr
+                key={riga._id}
+                onDoubleClick={event => { if (!event.target.closest('a, button, input, select, textarea')) setEditor({ riga }) }}
+                className={`border-t border-warm-border align-top hover:bg-background/60 ${riga.chiuso ? 'text-gray-500' : ''}`}
+              >
                 {colonne.map(colonna => (
                   <td key={colonna.key} className="overflow-hidden px-3 py-3">
                     <Cella colonna={colonna} riga={riga} stati={stati} />
                   </td>
                 ))}
-                {editMode && (
-                  <td className="px-3 py-2 text-right whitespace-nowrap">
-                    <button type="button" onClick={() => setEditor({ riga })} aria-label={`Modifica ${riga.nome}`} className="rounded p-1.5 text-gray-600 hover:bg-gray-100"><Edit2 size={15} /></button>
-                    <button type="button" onClick={() => eliminaRiga(riga)} aria-label={`Elimina ${riga.nome}`} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>
-                  </td>
-                )}
+                <td className="px-2 py-2 text-right whitespace-nowrap">
+                  <button type="button" onClick={() => setEditor({ riga })} aria-label={`Modifica ${riga.nome}`} title="Modifica questo progetto (o doppio clic sulla riga)" className="rounded p-1.5 text-gray-600 hover:bg-gray-100"><Edit2 size={15} /></button>
+                  {editMode && <button type="button" onClick={() => eliminaRiga(riga)} aria-label={`Elimina ${riga.nome}`} className="rounded p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
+                </td>
               </tr>
             ))}
           </tbody>
