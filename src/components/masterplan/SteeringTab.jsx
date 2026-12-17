@@ -1,8 +1,53 @@
+import { useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import SteeringHotIssues from '../steering/SteeringHotIssues'
+import SteeringPanoramica from '../steering/SteeringPanoramica'
+
+const SEZIONI = [
+  { id: 'panoramica', label: 'Panoramica' },
+  { id: 'hot-issues', label: 'Hot issues' },
+]
+
 export default function SteeringTab() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const richiesta = searchParams.get('sezione')
+  const sezione = SEZIONI.some(voce => voce.id === richiesta) ? richiesta : 'panoramica'
+  const pilastroId = sezione === 'panoramica' ? searchParams.get('pilastro') || '' : ''
+  const filtroPillar = searchParams.get('filtro') || ''
+
+  const aggiorna = useCallback(modifiche => {
+    const prossimi = new URLSearchParams(searchParams)
+    Object.entries(modifiche).forEach(([chiave, valore]) => {
+      if (valore) prossimi.set(chiave, valore)
+      else prossimi.delete(chiave)
+    })
+    setSearchParams(prossimi)
+  }, [searchParams, setSearchParams])
+
   return (
-    <div className="lpw-card p-10 text-center space-y-2">
-      <h2 className="text-lg font-semibold">Steering committee</h2>
-      <p className="text-sm text-gray-500">Questa sezione è in definizione.</p>
+    <div className="space-y-4">
+      <div className="inline-flex gap-1 rounded-lg border border-warm-border bg-white p-1" role="group" aria-label="Sezioni dello steering committee">
+        {SEZIONI.map(voce => (
+          <button
+            key={voce.id}
+            type="button"
+            aria-pressed={sezione === voce.id}
+            onClick={() => aggiorna({ sezione: voce.id === 'panoramica' ? '' : voce.id, pilastro: '', filtro: '' })}
+            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${sezione === voce.id ? 'bg-primary text-white' : 'text-gray-700 hover:bg-gray-100'}`}
+          >
+            {voce.label}
+          </button>
+        ))}
+      </div>
+      {sezione === 'panoramica' && (
+        <SteeringPanoramica
+          pilastroId={pilastroId}
+          onApri={id => aggiorna({ pilastro: id })}
+          onIndietro={() => aggiorna({ pilastro: '' })}
+          onVaiHotIssues={filtro => aggiorna({ sezione: 'hot-issues', pilastro: '', filtro })}
+        />
+      )}
+      {sezione === 'hot-issues' && <SteeringHotIssues key={filtroPillar} pillarFilter={filtroPillar} />}
     </div>
   )
 }
