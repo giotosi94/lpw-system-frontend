@@ -36,84 +36,73 @@ export function validaDati(dati) {
   return ''
 }
 
-export function decisioneToPayload(voce) {
-  return { id: voce._id || null, testo: voce.testo.trim(), pillar_id: voce.pillar_id || null }
+export function raggruppaArgomenti(sezioni) {
+  const gruppi = []
+  ;(sezioni || []).forEach(sezione => {
+    const etichetta = sezione.gruppo || ''
+    const ultimo = gruppi[gruppi.length - 1]
+    if (ultimo && ultimo.etichetta === etichetta) ultimo.argomenti.push(sezione)
+    else gruppi.push({ etichetta, argomenti: [sezione] })
+  })
+  return gruppi
 }
 
-export function azioneToPayload(voce) {
+export function statiNuoviActionPlan(stati) {
+  const elenco = (Array.isArray(stati) ? stati : []).filter(voce => voce && voce.label && !voce.is_terminal).map(voce => voce.label)
+  return elenco.length ? elenco : ['Aperto']
+}
+
+export function statoIniziale(stati) {
+  const elenco = statiNuoviActionPlan(stati)
+  return elenco.find(nome => nome.toLowerCase() === 'aperto') || elenco.find(nome => nome.toLowerCase().includes('apert')) || elenco[0]
+}
+
+export function descrizionePredefinita(riunione) {
+  const data = /^(\d{4})-(\d{2})-(\d{2})$/.exec(riunione.data || '')
+  const quando = data ? ` del ${data[3]}/${data[2]}/${data[1]}` : ''
+  return `Da ${riunione.titolo}${quando}`
+}
+
+export function formActionPlan(azione, riunione, stati) {
   return {
-    id: voce._id || null,
-    testo: voce.testo.trim(),
-    pillar_id: voce.pillar_id || null,
-    owner: voce.owner ? { id: voce.owner.id, name: voce.owner.name } : null,
-    owner_testo: voce.owner ? '' : voce.owner_testo || '',
-    scadenza: voce.scadenza || null,
-    fatta: Boolean(voce.fatta),
+    titolo: azione.testo || '',
+    descrizione: descrizionePredefinita(riunione),
+    responsabile: null,
+    scadenza: '',
+    pillar_id: '',
+    stato: statoIniziale(stati),
   }
 }
 
-export function validaContenuto(decisioni, azioni) {
-  if (decisioni.some(voce => !voce.testo.trim())) return 'Ogni decisione deve avere un testo (o eliminala).'
-  if (azioni.some(voce => !voce.testo.trim())) return 'Ogni azione deve avere un testo (o eliminala).'
+export function validaActionPlan(form) {
+  if (!form.titolo.trim()) return 'Il titolo è obbligatorio.'
+  if (form.titolo.trim().length > 300) return 'Il titolo è troppo lungo (massimo 300 caratteri).'
   return ''
 }
 
-export function firmaContenuto(decisioni, azioni) {
-  return JSON.stringify([decisioni.map(decisioneToPayload), azioni.map(azioneToPayload)])
-}
-
-export function stateIniziale(anteprima) {
-  return {
-    riepilogo: Boolean(anteprima.riepilogo),
-    decisioni: anteprima.decisioni.map(voce => ({ inclusa: true, pillar_id: voce.pillar_id || '' })),
-    azioni: anteprima.azioni.map(voce => ({ inclusa: true, pillar_id: voce.pillar_id || '' })),
-    hot_issues: anteprima.hot_issues.map(voce => ({ inclusa: !voce.duplicato, pillar_id: voce.pillar_id || '', tipo: voce.tipo })),
+export function payloadActionPlan(form) {
+  const payload = {
+    titolo: form.titolo.trim(),
+    descrizione: form.descrizione.trim(),
+    stato: form.stato,
+    parent_type: form.pillar_id ? 'pillar' : 'standalone',
   }
-}
-
-export function contaSelezionate(selezione) {
-  const conta = lista => lista.filter(voce => voce.inclusa).length
-  return conta(selezione.decisioni) + conta(selezione.azioni) + conta(selezione.hot_issues) + (selezione.riepilogo ? 1 : 0)
-}
-
-export function costruisciApplica(anteprima, selezione) {
-  return {
-    riepilogo: selezione.riepilogo ? anteprima.riepilogo : null,
-    decisioni: anteprima.decisioni
-      .map((voce, indice) => ({ voce, scelta: selezione.decisioni[indice] }))
-      .filter(({ scelta }) => scelta.inclusa)
-      .map(({ voce, scelta }) => ({ testo: voce.testo, pillar_id: scelta.pillar_id || null })),
-    azioni: anteprima.azioni
-      .map((voce, indice) => ({ voce, scelta: selezione.azioni[indice] }))
-      .filter(({ scelta }) => scelta.inclusa)
-      .map(({ voce, scelta }) => ({
-        testo: voce.testo,
-        pillar_id: scelta.pillar_id || null,
-        owner: voce.owner ? { id: voce.owner.id, name: voce.owner.name } : null,
-        owner_testo: voce.owner ? '' : voce.owner_testo || '',
-        scadenza: voce.scadenza || null,
-        fatta: false,
-      })),
-    hot_issues: anteprima.hot_issues
-      .map((voce, indice) => ({ voce, scelta: selezione.hot_issues[indice] }))
-      .filter(({ scelta }) => scelta.inclusa)
-      .map(({ voce, scelta }) => ({
-        titolo: voce.titolo,
-        descrizione: voce.descrizione || '',
-        pillar_id: scelta.pillar_id || null,
-        owner: voce.owner ? { id: voce.owner.id, name: voce.owner.name } : null,
-        scadenza: voce.scadenza || null,
-        tipo: scelta.tipo || voce.tipo,
-      })),
+  if (form.responsabile) {
+    payload.responsabile = form.responsabile.name
+    payload.responsabile_id = form.responsabile.id
   }
+  if (form.scadenza) payload.data_scadenza = `${form.scadenza}T00:00:00`
+  if (form.pillar_id) {
+    payload.parent_id = form.pillar_id
+    payload.pillar_id = form.pillar_id
+  }
+  return payload
 }
 
-export function riepilogoApplicazione(esito) {
-  const parti = []
-  if (esito.decisioni_aggiunte) parti.push(`${esito.decisioni_aggiunte} ${esito.decisioni_aggiunte === 1 ? 'decisione' : 'decisioni'}`)
-  if (esito.azioni_aggiunte) parti.push(`${esito.azioni_aggiunte} ${esito.azioni_aggiunte === 1 ? 'azione' : 'azioni'}`)
-  if (esito.hot_issues_create) parti.push(`${esito.hot_issues_create} ${esito.hot_issues_create === 1 ? 'hot issue' : 'hot issues'}`)
-  let testo = parti.length ? `Aggiunte ${parti.join(', ')}.` : 'Nessuna voce nuova da aggiungere.'
-  if (esito.hot_issues_saltate) testo += ` ${esito.hot_issues_saltate} ${esito.hot_issues_saltate === 1 ? 'hot issue era già presente' : 'hot issues erano già presenti'} e non ${esito.hot_issues_saltate === 1 ? 'è stata' : 'sono state'} ripetut${esito.hot_issues_saltate === 1 ? 'a' : 'e'}.`
-  return testo
+export function riepilogoImportazione(esito) {
+  const argomenti = esito.argomenti ? `${esito.argomenti} ${esito.argomenti === 1 ? 'argomento' : 'argomenti'}` : ''
+  const nuove = `${esito.azioni_aggiunte} ${esito.azioni_aggiunte === 1 ? 'nuova azione' : 'nuove azioni'}`
+  const presenti = esito.azioni_trovate - esito.azioni_aggiunte
+  const gia = presenti > 0 ? ` (${presenti} già ${presenti === 1 ? 'presente' : 'presenti'})` : ''
+  return `Importati ${[argomenti, nuove].filter(Boolean).join(' e ')}${gia}.`
 }
