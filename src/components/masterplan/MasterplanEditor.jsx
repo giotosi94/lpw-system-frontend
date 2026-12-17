@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link2, X } from 'lucide-react'
 import api from '../../services/api'
 import UserPicker from '../UserPicker'
-import { emptyForm, formToPayload, rigaToForm } from './masterplanUtils'
+import { emptyForm, formToPayload, perditeDiCategoria, rigaToForm } from './masterplanUtils'
 import { Field, Modal, StatoBadge, Toggle, errorText, inputClass } from './MasterplanUi'
 
 const ETICHETTA_TIPO = { kaizen: 'Kaizen', action_plan: 'Action Plan' }
 
-export default function MasterplanEditor({ riga, config, pillars, stati, perdite, linee, statoDefault, coloreStato, onClose, onSave }) {
+export default function MasterplanEditor({ riga, config, pillars, stati, categorie, perdite, linee, statoDefault, coloreStato, onClose, onSave }) {
   const [form, setForm] = useState(() => (riga ? rigaToForm(riga) : emptyForm(statoDefault)))
+  const aperturaIniziale = useRef(form.apertura)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [tipoRicerca, setTipoRicerca] = useState(null)
@@ -23,6 +24,10 @@ export default function MasterplanEditor({ riga, config, pillars, stati, perdite
   const set = patch => setForm(corrente => ({ ...corrente, ...patch }))
   const opzioniStato = [...stati]
   if (form.stato && !opzioniStato.includes(form.stato)) opzioniStato.push(form.stato)
+  const etichetteCategorie = categorie.map(item => item.label)
+  if (form.categoria_perdita && !etichetteCategorie.includes(form.categoria_perdita)) etichetteCategorie.push(form.categoria_perdita)
+  const perditeDisponibili = perditeDiCategoria(perdite, categorie, form.categoria_perdita).map(item => item.label)
+  if (form.perdita && !perditeDisponibili.includes(form.perdita)) perditeDisponibili.push(form.perdita)
 
   useEffect(() => { setError('') }, [form])
 
@@ -69,7 +74,11 @@ export default function MasterplanEditor({ riga, config, pillars, stati, perdite
       nome: corrente.nome.trim() ? corrente.nome : elemento.titolo,
       pillar_id: corrente.pillar_id || (pillars.some(pilastro => pilastro._id === elemento.pillar_id) ? elemento.pillar_id : ''),
       linea: corrente.linea.trim() ? corrente.linea : elemento.linea || '',
+      categoria_perdita: corrente.categoria_perdita || elemento.categoria_perdita || '',
+      perdita: corrente.categoria_perdita ? corrente.perdita : elemento.perdita || '',
+      apertura: (!corrente.apertura || corrente.apertura === aperturaIniziale.current) && elemento.apertura ? elemento.apertura : corrente.apertura,
       leader: corrente.leader || elemento.leader || null,
+      team: corrente.team.length ? corrente.team : (elemento.team || []),
     }))
     setTipoRicerca(null)
     setRicerca('')
@@ -147,7 +156,7 @@ export default function MasterplanEditor({ riga, config, pillars, stati, perdite
               </ul>
             </div>
           )}
-          <p className="text-xs text-gray-500">Se il progetto collegato viene chiuso, anche questa riga risulta chiusa.</p>
+          <p className="text-xs text-gray-500">Scegliendo un progetto si compilano da soli pillar, linea, categoria, perdita, apertura, leader e team (solo dove sono vuoti). Se il progetto collegato viene chiuso, anche questa riga risulta chiusa.</p>
         </div>
 
         <Field label="Nome progetto *">
@@ -165,22 +174,36 @@ export default function MasterplanEditor({ riga, config, pillars, stati, perdite
             <input list="mp-linee" value={form.linea} onChange={event => set({ linea: event.target.value })} maxLength={120} className={inputClass} />
             <datalist id="mp-linee">{linee.map(nome => <option key={nome} value={nome} />)}</datalist>
           </Field>
-          <Field label="Perdita attaccata">
-            <input list="mp-perdite" value={form.perdita} onChange={event => set({ perdita: event.target.value })} maxLength={160} className={inputClass} />
-            <datalist id="mp-perdite">{perdite.map(nome => <option key={nome} value={nome} />)}</datalist>
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Status" hint={statoBloccato ? 'Il progetto collegato è chiuso: lo status risulta chiuso.' : undefined}>
             <select value={form.stato} onChange={event => set({ stato: event.target.value })} disabled={statoBloccato} className={`${inputClass} disabled:bg-gray-100`}>
               {opzioniStato.map(nome => <option key={nome} value={nome}>{nome}</option>)}
             </select>
           </Field>
-          <Field label="Inizio">
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Categoria perdita">
+            <select value={form.categoria_perdita} onChange={event => set({ categoria_perdita: event.target.value, perdita: '' })} className={inputClass}>
+              <option value="">Nessuna</option>
+              {etichetteCategorie.map(nome => <option key={nome} value={nome}>{nome}</option>)}
+            </select>
+          </Field>
+          <Field label="Perdita attaccata">
+            <select value={form.perdita} onChange={event => set({ perdita: event.target.value })} disabled={!form.categoria_perdita} className={`${inputClass} disabled:bg-gray-100`}>
+              <option value="">{form.categoria_perdita ? 'Nessuna' : 'Prima la categoria'}</option>
+              {perditeDisponibili.map(nome => <option key={nome} value={nome}>{nome}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="Data apertura">
+            <input type="date" value={form.apertura} onChange={event => set({ apertura: event.target.value })} className={inputClass} />
+          </Field>
+          <Field label="Inizio pianificato">
             <input type="date" value={form.inizio} onChange={event => set({ inizio: event.target.value })} className={inputClass} />
           </Field>
-          <Field label="Fine">
+          <Field label="Fine pianificata">
             <input type="date" value={form.fine} onChange={event => set({ fine: event.target.value })} className={inputClass} />
           </Field>
         </div>
