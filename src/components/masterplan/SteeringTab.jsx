@@ -52,12 +52,7 @@ export default function SteeringTab() {
       )}
       {sezione === 'hot-issues' && <SteeringHotIssues key={filtroPillar} pillarFilter={filtroPillar} />}
       {sezione === 'riunioni' && (
-        <SteeringRiunioni
-          riunioneId={riunioneId}
-          onApri={id => aggiorna({ riunione: id })}
-          onIndietro={() => aggiorna({ riunione: '' })}
-          onVaiHotIssues={() => aggiorna({ sezione: 'hot-issues', riunione: '', filtro: '' })}
-        />
+        <SteeringRiunioni riunioneId={riunioneId} onApri={id => aggiorna({ riunione: id })} onIndietro={() => aggiorna({ riunione: '' })} />
       )}
     </div>
   )
