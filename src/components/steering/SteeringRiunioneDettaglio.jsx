@@ -8,9 +8,12 @@ import UserPicker from '../UserPicker'
 import { Field, PersonChip, errorText, inputClass } from '../masterplan/MasterplanUi'
 import SteeringActionPlanModal from './SteeringActionPlanModal'
 import SteeringCopilotImport from './SteeringCopilotImport'
+import SteeringIssueEditor from './SteeringIssueEditor'
+import SteeringNote, { ListaPerPilastro, SelectPilastro } from './SteeringNote'
+import SteeringPuntoModal from './SteeringPuntoModal'
 import { PillarTag, Semaforo } from './SteeringUi'
 import { formatData, formatDataOra } from './steeringUtils'
-import { datiToPayload, infoStatoRiunione, personeUguali, raggruppaArgomenti, validaDati } from './riunioniUtils'
+import { datiToPayload, infoStatoRiunione, personeUguali, validaDati } from './riunioniUtils'
 
 function Card({ titolo, children, azioni }) {
   return (
@@ -153,53 +156,9 @@ function DatiForm({ riunione, chiusa, onSalva, onSporco }) {
   )
 }
 
-function Argomento({ sezione, aperto }) {
-  const [visibile, setVisibile] = useState(aperto)
-  return (
-    <li className="border-b border-warm-border last:border-b-0">
-      <button type="button" onClick={() => setVisibile(valore => !valore)} aria-expanded={visibile} className="flex w-full items-center gap-2 py-2 text-left text-sm font-medium hover:text-primary">
-        <span aria-hidden="true" className="w-3 text-xs text-gray-400">{visibile ? '▾' : '▸'}</span>
-        <span className="flex-1">{sezione.titolo}</span>
-      </button>
-      {visibile && (
-        <ul className="mb-3 ml-5 list-disc space-y-1.5 pl-4 text-sm text-gray-700">
-          {sezione.punti.map((punto, indice) => <li key={indice} className="break-words">{punto}</li>)}
-        </ul>
-      )}
-    </li>
-  )
-}
-
-function Note({ riunione, chiusa, onElimina }) {
-  const [apriTutto, setApriTutto] = useState(false)
-  const [versione, setVersione] = useState(0)
-  const gruppi = raggruppaArgomenti(riunione.sezioni)
-  function imposta(valore) {
-    setApriTutto(valore)
-    setVersione(corrente => corrente + 1)
-  }
-  return (
-    <Card
-      titolo="Note"
-      azioni={(
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => imposta(!apriTutto)} className="rounded-lg border border-warm-border bg-white px-3 py-1 text-xs hover:bg-gray-50">{apriTutto ? 'Chiudi tutto' : 'Apri tutto'}</button>
-          {!chiusa && <button type="button" onClick={onElimina} className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50">Elimina note</button>}
-        </div>
-      )}
-    >
-      {gruppi.map((gruppo, indice) => (
-        <div key={`${gruppo.etichetta}-${indice}`}>
-          {gruppo.etichetta && <h4 className="mb-1 mt-3 text-sm font-semibold uppercase tracking-wide text-gray-500">{gruppo.etichetta}</h4>}
-          <ul>{gruppo.argomenti.map((sezione, posizione) => <Argomento key={`${versione}-${sezione.titolo}-${posizione}`} sezione={sezione} aperto={apriTutto} />)}</ul>
-        </div>
-      ))}
-    </Card>
-  )
-}
-
-function Aggiungi({ etichetta, bottone, onAggiungi }) {
+function Aggiungi({ etichetta, bottone, pillars, onAggiungi }) {
   const [testo, setTesto] = useState('')
+  const [pillarId, setPillarId] = useState('')
   const [occupato, setOccupato] = useState(false)
   const [errore, setErrore] = useState('')
   async function invia(event) {
@@ -208,7 +167,7 @@ function Aggiungi({ etichetta, bottone, onAggiungi }) {
     setOccupato(true)
     setErrore('')
     try {
-      await onAggiungi(testo)
+      await onAggiungi(testo, pillarId)
       setTesto('')
     } catch (err) {
       setErrore(err.message)
@@ -219,6 +178,7 @@ function Aggiungi({ etichetta, bottone, onAggiungi }) {
   return (
     <form onSubmit={invia} className="flex flex-wrap items-center gap-2">
       <input aria-label={etichetta} value={testo} onChange={event => { setTesto(event.target.value); setErrore('') }} maxLength={1000} className={`${inputClass} min-w-[16rem] flex-1`} />
+      <SelectPilastro valore={pillarId} pillars={pillars} onChange={setPillarId} etichetta={`Pilastro: ${etichetta}`} />
       <button type="submit" disabled={!testo.trim() || occupato} className="rounded-lg border border-warm-border bg-white px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">{bottone}</button>
       {errore && <p role="alert" className="w-full text-sm text-red-700">{errore}</p>}
     </form>
@@ -236,6 +196,7 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
   const [versioneDati, setVersioneDati] = useState(0)
   const [datiSporchi, setDatiSporchi] = useState(false)
   const [validazione, setValidazione] = useState(null)
+  const [puntoAttivo, setPuntoAttivo] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -267,10 +228,32 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
     setMessaggio('Dati salvati.')
   }
 
-  async function aggiungi(percorso, testo) {
-    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/${percorso}`, { testo }), 'Aggiunta non riuscita. Riprova.')
+  async function aggiungi(percorso, testo, pillarId) {
+    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/${percorso}`, { testo, pillar_id: pillarId || null }), 'Aggiunta non riuscita. Riprova.')
     setData(res.data)
     setMessaggio('')
+  }
+
+  async function assegnaPilastro(elemento, ids, pillarId) {
+    const res = await chiama(() => api.put(`/steering/riunioni/${riunioneId}/pilastro`, { elemento, ids, pillar_id: pillarId || null }), 'Assegnazione non riuscita. Riprova.')
+    setData(res.data)
+    setMessaggio('')
+  }
+
+  async function assegnaRiga(elemento, id, pillarId) {
+    setErrore('')
+    try {
+      await assegnaPilastro(elemento, [id], pillarId)
+    } catch (err) {
+      setErrore(err.message)
+    }
+  }
+
+  async function salvaDaPunto(percorso, punto, payload) {
+    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/punti/${punto._id}/${percorso}`, payload), 'Operazione non riuscita. Riprova.')
+    setData(res.data)
+    setPuntoAttivo(null)
+    setMessaggio({ 'hot-issue': 'Hot issue creata.', decisione: 'Decisione aggiunta.', azione: 'Azione aggiunta.' }[percorso])
   }
 
   async function rimuovi(percorso, conferma) {
@@ -336,6 +319,36 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
 
   const chiusa = data.stato === 'chiusa'
   const stato = infoStatoRiunione(data.stato)
+
+  const rigaDecisione = voce => (
+    <li key={voce._id} className="flex items-start gap-2 text-sm">
+      <span className="flex-1 break-words">{voce.testo}</span>
+      <SelectPilastro valore={voce.pillar_id} pillars={data.pillars} onChange={valore => assegnaRiga('decisioni', voce._id, valore)} etichetta={`Pilastro della decisione: ${voce.testo}`} disabilitato={chiusa} />
+      {!chiusa && <button type="button" onClick={() => rimuovi(`decisioni/${voce._id}`)} aria-label={`Elimina la decisione: ${voce.testo}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
+    </li>
+  )
+
+  const rigaAzione = voce => (
+    <li key={voce._id} className="flex flex-wrap items-center gap-3 rounded-lg border border-warm-border px-3 py-2 text-sm">
+      <span className="min-w-[14rem] flex-1 break-words">
+        {voce.testo}
+        {voce.owner_testo && <span className="ml-2 text-xs text-gray-500">{voce.owner_testo}</span>}
+      </span>
+      <SelectPilastro valore={voce.pillar_id} pillars={data.pillars} onChange={valore => assegnaRiga('azioni', voce._id, valore)} etichetta={`Pilastro dell'azione: ${voce.testo}`} />
+      {voce.action_plan ? (
+        <span className="flex items-center gap-2">
+          {voce.action_plan.trovato
+            ? <Link to={`/action-plan?open=${voce.action_plan.id}`} className="font-mono font-semibold text-primary hover:underline" title={voce.action_plan.titolo}>{voce.action_plan.numero}</Link>
+            : <span className="font-mono text-red-700" title="L'Action Plan non esiste più">{voce.action_plan.numero} · non trovato</span>}
+          {voce.action_plan.trovato && voce.action_plan.stato && <span className={`text-xs ${voce.action_plan.chiuso ? 'text-green-700' : 'text-gray-600'}`}>{voce.action_plan.stato}</span>}
+        </span>
+      ) : (
+        <button type="button" onClick={() => setValidazione(voce)} aria-label={`Crea Action Plan: ${voce.testo}`} className="rounded-lg border border-warm-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-gray-50">Crea Action Plan</button>
+      )}
+      {!chiusa && <button type="button" onClick={() => rimuovi(`azioni/${voce._id}`, voce.action_plan ? 'Eliminare l’azione dalla riunione? L’Action Plan resta.' : null)} aria-label={`Elimina l'azione: ${voce.testo}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
+    </li>
+  )
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -356,49 +369,51 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
       <DatiForm key={`dati-${versioneDati}`} riunione={data} chiusa={chiusa} onSalva={salvaDati} onSporco={setDatiSporchi} />
       <Agenda agenda={data.agenda} />
       {!chiusa && <SteeringCopilotImport riunioneId={riunioneId} onImportato={riunione => { setData(riunione); setMessaggio('') }} />}
-      {data.sezioni.length > 0 && <Note riunione={data} chiusa={chiusa} onElimina={() => rimuovi('note', 'Eliminare tutte le note di questa riunione?')} />}
+      {data.sezioni.length > 0 && (
+        <SteeringNote
+          riunione={data}
+          chiusa={chiusa}
+          onAssegna={(ids, pillarId) => assegnaPilastro('argomenti', ids, pillarId)}
+          onElimina={() => rimuovi('note', 'Eliminare tutte le note di questa riunione?')}
+          onEsito={(tipo, punto, sezione) => setPuntoAttivo({ tipo, punto, sezione })}
+        />
+      )}
 
       <Card titolo="Decisioni">
         {data.decisioni.length === 0 && <p className="text-sm text-gray-500">Nessuna decisione.</p>}
-        <ul className="space-y-1.5">
-          {data.decisioni.map(voce => (
-            <li key={voce._id} className="flex items-start gap-2 text-sm">
-              <span className="flex-1 break-words">{voce.testo}</span>
-              {!chiusa && <button type="button" onClick={() => rimuovi(`decisioni/${voce._id}`)} aria-label={`Elimina la decisione: ${voce.testo}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
-            </li>
-          ))}
-        </ul>
-        {!chiusa && <Aggiungi etichetta="Nuova decisione" bottone="Aggiungi decisione" onAggiungi={testo => aggiungi('decisioni', testo)} />}
+        {data.decisioni.length > 0 && <ListaPerPilastro voci={data.decisioni} pillars={data.pillars} render={rigaDecisione} />}
+        {!chiusa && <Aggiungi etichetta="Nuova decisione" bottone="Aggiungi decisione" pillars={data.pillars} onAggiungi={(testo, pillarId) => aggiungi('decisioni', testo, pillarId)} />}
       </Card>
 
       <Card titolo="Azioni">
         {data.azioni.length === 0 && <p className="text-sm text-gray-500">Nessuna azione.</p>}
-        <ul className="space-y-2">
-          {data.azioni.map(voce => (
-            <li key={voce._id} className="flex flex-wrap items-center gap-3 rounded-lg border border-warm-border px-3 py-2 text-sm">
-              <span className="min-w-[14rem] flex-1 break-words">
-                {voce.testo}
-                {voce.owner_testo && <span className="ml-2 text-xs text-gray-500">{voce.owner_testo}</span>}
-              </span>
-              {voce.action_plan ? (
-                <span className="flex items-center gap-2">
-                  {voce.action_plan.trovato
-                    ? <Link to={`/action-plan?open=${voce.action_plan.id}`} className="font-mono font-semibold text-primary hover:underline" title={voce.action_plan.titolo}>{voce.action_plan.numero}</Link>
-                    : <span className="font-mono text-red-700" title="L'Action Plan non esiste più">{voce.action_plan.numero} · non trovato</span>}
-                  {voce.action_plan.trovato && voce.action_plan.stato && <span className={`text-xs ${voce.action_plan.chiuso ? 'text-green-700' : 'text-gray-600'}`}>{voce.action_plan.stato}</span>}
-                </span>
-              ) : (
-                <button type="button" onClick={() => setValidazione(voce)} aria-label={`Crea Action Plan: ${voce.testo}`} className="rounded-lg border border-warm-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-gray-50">Crea Action Plan</button>
-              )}
-              {!chiusa && <button type="button" onClick={() => rimuovi(`azioni/${voce._id}`, voce.action_plan ? 'Eliminare l’azione dalla riunione? L’Action Plan resta.' : null)} aria-label={`Elimina l'azione: ${voce.testo}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
-            </li>
-          ))}
-        </ul>
-        {!chiusa && <Aggiungi etichetta="Nuova azione" bottone="Aggiungi azione" onAggiungi={testo => aggiungi('azioni', testo)} />}
+        {data.azioni.length > 0 && <ListaPerPilastro voci={data.azioni} pillars={data.pillars} render={rigaAzione} />}
+        {!chiusa && <Aggiungi etichetta="Nuova azione" bottone="Aggiungi azione" pillars={data.pillars} onAggiungi={(testo, pillarId) => aggiungi('azioni', testo, pillarId)} />}
       </Card>
 
       {chiusa && data.scatto && <Scatto scatto={data.scatto} />}
       {validazione && <SteeringActionPlanModal key={validazione._id} riunione={data} azione={validazione} pillars={data.pillars} stati={configs.stato_ap || []} onClose={() => setValidazione(null)} onCreato={actionPlanCreato} />}
+      {puntoAttivo && puntoAttivo.tipo === 'hot-issue' && (
+        <SteeringIssueEditor
+          issue={null}
+          iniziale={{ titolo: puntoAttivo.sezione.titolo.slice(0, 200), descrizione: puntoAttivo.punto.testo.slice(0, 3000), pillar_id: puntoAttivo.sezione.pillar_id || '' }}
+          sottotitolo={`Dall'argomento: ${puntoAttivo.sezione.titolo}`}
+          pillarId=""
+          pillars={data.pillars}
+          onClose={() => setPuntoAttivo(null)}
+          onSave={payload => salvaDaPunto('hot-issue', puntoAttivo.punto, payload)}
+        />
+      )}
+      {puntoAttivo && puntoAttivo.tipo !== 'hot-issue' && (
+        <SteeringPuntoModal
+          tipo={puntoAttivo.tipo}
+          sezione={puntoAttivo.sezione}
+          punto={puntoAttivo.punto}
+          pillars={data.pillars}
+          onClose={() => setPuntoAttivo(null)}
+          onConferma={payload => salvaDaPunto(puntoAttivo.tipo, puntoAttivo.punto, payload)}
+        />
+      )}
     </div>
   )
 }
