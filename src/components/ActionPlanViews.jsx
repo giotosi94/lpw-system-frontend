@@ -107,6 +107,7 @@ const AP_COLUMN_MAX = 640
 const AP_TITLE_MIN = 220
 const AP_COLUMNS = {
   numero: { width: 96, min: 60 },
+  titolo: { width: 520, min: 160, max: 1400 },
   responsabile: { width: 200, min: 110 },
   stato: { width: 140, min: 90 },
   scadenza: { width: 130, min: 90 },
@@ -133,14 +134,18 @@ function useColumnWidths() {
       void err
     }
   }, [widths])
-  const widthOf = key => {
+  const maxOf = key => Reflect.get(AP_COLUMNS, key).max || AP_COLUMN_MAX
+  const savedOf = key => {
     const cfg = Reflect.get(AP_COLUMNS, key)
     const saved = Number(Reflect.get(widths, key))
-    return saved >= cfg.min ? Math.min(saved, AP_COLUMN_MAX) : cfg.width
+    return saved >= cfg.min ? Math.min(saved, maxOf(key)) : null
   }
+  const widthOf = key => savedOf(key) ?? Reflect.get(AP_COLUMNS, key).width
+  const isCustom = key => savedOf(key) !== null
+  const baseOf = (key, measured) => (!isCustom(key) && Number(measured) > 0 ? Number(measured) : widthOf(key))
   const setWidth = (key, value) => {
     const cfg = Reflect.get(AP_COLUMNS, key)
-    const clamped = Math.round(Math.min(AP_COLUMN_MAX, Math.max(cfg.min, value)))
+    const clamped = Math.round(Math.min(maxOf(key), Math.max(cfg.min, value)))
     setWidths(prev => {
       const next = { ...prev }
       Reflect.set(next, key, clamped)
@@ -154,12 +159,12 @@ function useColumnWidths() {
       return next
     })
   }
-  const stepWidth = (key, delta) => setWidth(key, widthOf(key) + delta)
-  const startResize = (key, event) => {
+  const stepWidth = (key, delta, measured) => setWidth(key, baseOf(key, measured) + delta)
+  const startResize = (key, event, measured) => {
     event.preventDefault()
     event.stopPropagation()
     const startX = event.clientX
-    const startWidth = widthOf(key)
+    const startWidth = baseOf(key, measured)
     const onMove = moveEvent => setWidth(key, startWidth + moveEvent.clientX - startX)
     const onUp = () => {
       window.removeEventListener('mousemove', onMove)
@@ -172,7 +177,7 @@ function useColumnWidths() {
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
   }
-  return { widthOf, startResize, resetWidth, stepWidth }
+  return { widthOf, isCustom, startResize, resetWidth, stepWidth }
 }
 
 function readSort() {
@@ -245,6 +250,7 @@ function sortPlans(plans, sort, statiConfig, gantSteps) {
 }
 
 function ResizeHandle({ label, onStart, onReset, onStep }) {
+  const measure = event => event.currentTarget.parentElement.getBoundingClientRect().width
   return (
     <span
       role="separator"
@@ -252,12 +258,12 @@ function ResizeHandle({ label, onStart, onReset, onStep }) {
       aria-label={`Larghezza colonna ${label}`}
       tabIndex={0}
       title="Trascina per cambiare la larghezza (doppio clic per ripristinare)"
-      onMouseDown={onStart}
+      onMouseDown={event => onStart(event, measure(event))}
       onDoubleClick={event => { event.stopPropagation(); onReset() }}
       onClick={event => event.stopPropagation()}
       onKeyDown={event => {
-        if (event.key === 'ArrowLeft') { event.preventDefault(); onStep(-16) }
-        if (event.key === 'ArrowRight') { event.preventDefault(); onStep(16) }
+        if (event.key === 'ArrowLeft') { event.preventDefault(); onStep(-16, measure(event)) }
+        if (event.key === 'ArrowRight') { event.preventDefault(); onStep(16, measure(event)) }
       }}
       className="absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-gold/60 focus-visible:bg-gold/60 outline-none"
     />
@@ -385,41 +391,41 @@ function ListView({
   plans, statiConfig, gantSteps, onSelectAP, onEditAP, onDeleteAP, onUnlinkAP,
   onChangeStato, onChangeStepGant, unlinkLabel, showCollegato, showStepGant, compact, readOnly,
 }) {
-  const { widthOf, startResize, resetWidth, stepWidth } = useColumnWidths()
+  const { widthOf, isCustom, startResize, resetWidth, stepWidth } = useColumnWidths()
   const { sort, toggle } = useSort()
   const sortedPlans = sortPlans(plans, sort, statiConfig, gantSteps)
   let fixedTotal = widthOf('numero') + widthOf('responsabile') + widthOf('stato') + widthOf('scadenza')
   if (showStepGant) fixedTotal += widthOf('step')
   if (showCollegato) fixedTotal += widthOf('collegato')
+  const titleCustom = isCustom('titolo')
 
   const ariaSortOf = key => (sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none')
 
   const headCell = (key, label) => (
-    <th key={key} aria-sort={ariaSortOf(key)} className="relative px-3 py-2 text-left" style={{ width: widthOf(key) }}>
+    <th key={key} aria-sort={ariaSortOf(key)} className="relative px-3 py-2 text-left" style={key === 'titolo' && !titleCustom ? undefined : { width: widthOf(key) }}>
       <SortButton label={label} active={sort?.key === key} dir={sort?.dir} onToggle={() => toggle(key)} />
       <ResizeHandle
         label={label}
-        onStart={event => startResize(key, event)}
+        onStart={(event, measured) => startResize(key, event, measured)}
         onReset={() => resetWidth(key)}
-        onStep={delta => stepWidth(key, delta)}
+        onStep={(delta, measured) => stepWidth(key, delta, measured)}
       />
     </th>
   )
 
   return (
     <div className={`lpw-card overflow-x-auto ${readOnly ? 'ap-home-readonly' : ''}`}>
-      <table className="w-full table-fixed text-sm" style={{ minWidth: fixedTotal + AP_TITLE_MIN }}>
+      <table className="w-full table-fixed text-sm" style={{ minWidth: fixedTotal + (titleCustom ? widthOf('titolo') : AP_TITLE_MIN) }}>
         <thead className="bg-background/70 border-b border-warm-border text-xs uppercase text-gray-500">
           <tr>
             {headCell('numero', '#')}
-            <th aria-sort={ariaSortOf('titolo')} className="px-3 py-2 text-left">
-              <SortButton label="Titolo" active={sort?.key === 'titolo'} dir={sort?.dir} onToggle={() => toggle('titolo')} />
-            </th>
+            {headCell('titolo', 'Titolo')}
             {headCell('responsabile', 'Responsabile')}
             {headCell('stato', 'Stato')}
             {headCell('scadenza', 'Scadenza')}
             {showStepGant && headCell('step', 'Step Gant')}
             {showCollegato && headCell('collegato', 'Collegato a')}
+            {titleCustom && <th aria-hidden="true" className="p-0" />}
           </tr>
         </thead>
         <tbody>
@@ -431,12 +437,12 @@ function ListView({
             return (
               <tr
                 key={ap._id}
-                className={`group border-b border-warm-border last:border-b-0 hover:bg-background/60 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
+                className={`group align-top border-b border-warm-border last:border-b-0 hover:bg-background/60 ${onSelectAP ? 'cursor-pointer' : ''} ${isCancelled ? 'opacity-60' : ''}`}
                 onClick={() => onSelectAP?.(ap)}
               >
                 <td data-label="#" className="px-3 py-2 font-mono text-primary text-xs font-bold group-hover:underline truncate">{ap.numero}</td>
                 <td data-label="Titolo" className="px-3 py-2 min-w-0">
-                  <button type="button" title={ap.titolo} className="block w-full truncate font-medium text-left hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
+                  <button type="button" title={ap.titolo} className="block w-full whitespace-normal break-words font-medium text-left hover:text-primary" onClick={event => { event.stopPropagation(); onSelectAP?.(ap) }}>{ap.titolo}</button>
                 </td>
                 <td data-label="Responsabile" className="px-3 py-2 overflow-hidden">
                   <Avatar name={ap.responsabile} />
@@ -475,6 +481,7 @@ function ListView({
                     <CollegatoBadge ap={ap} />
                   </td>
                 )}
+                {titleCustom && <td aria-hidden="true" className="p-0" />}
               </tr>
             )
           })}
