@@ -92,7 +92,7 @@ export default function SteeringRiunioni({ riunioneId, onApri, onIndietro }) {
           <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 100 }} /><col style={{ width: 90 }} /><col style={{ width: 100 }} /><col style={{ width: 150 }} /><col style={{ width: 80 }} /></colgroup>
           <thead className="bg-background/70">
             <tr className="text-left text-gray-500 border-b border-warm-border">
-              <th className="px-3 py-4 font-semibold">Data</th><th className="px-3 py-4 font-semibold">Riunione</th><th className="px-3 py-4 font-semibold">Stato</th><th className="px-3 py-4 font-semibold">Presenti</th><th className="px-3 py-4 font-semibold">Decisioni</th><th className="px-3 py-4 font-semibold">Azioni con Action Plan</th><th className="px-3 py-4"><span className="sr-only">Azioni</span></th>
+              <th className="px-3 py-4 font-semibold">Data</th><th className="px-3 py-4 font-semibold">Riunione</th><th className="px-3 py-4 font-semibold">Stato</th><th className="px-3 py-4 font-semibold">Presenti</th><th className="px-3 py-4 font-semibold">Argomenti</th><th className="px-3 py-4 font-semibold">Azioni con Action Plan</th><th className="px-3 py-4"><span className="sr-only">Azioni</span></th>
             </tr>
           </thead>
           <tbody>
@@ -105,7 +105,7 @@ export default function SteeringRiunioni({ riunioneId, onApri, onIndietro }) {
                   <td className="px-3 py-3 font-medium break-words">{riunione.titolo}</td>
                   <td className="px-3 py-3"><span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ color: stato.color, backgroundColor: stato.background }}>{stato.label}</span></td>
                   <td className="px-3 py-3">{riunione.presenti}</td>
-                  <td className="px-3 py-3">{riunione.decisioni}</td>
+                  <td className="px-3 py-3">{riunione.argomenti || '—'}</td>
                   <td className="px-3 py-3">{riunione.azioni ? `${riunione.azioni_validate} su ${riunione.azioni}` : '—'}</td>
                   <td className="px-3 py-3 text-right"><button type="button" onClick={event => { event.stopPropagation(); onApri(riunione._id) }} aria-label={`Apri la riunione ${riunione.titolo}`} className="rounded-lg border border-warm-border bg-white px-3 py-1 text-xs text-gray-700 hover:bg-gray-50">Apri</button></td>
                 </tr>
