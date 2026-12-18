@@ -12,12 +12,6 @@ export const STATI_RIUNIONE = {
   chiusa: { label: 'Chiusa', color: '#166534', background: '#dcfce7' },
 }
 
-export const DESTINAZIONI = {
-  hot_issue: 'Hot issue',
-  decisione: 'Decisione',
-  azione: 'Azione',
-}
-
 export function infoStatoRiunione(stato) {
   return STATI_RIUNIONE[stato] || STATI_RIUNIONE.aperta
 }
@@ -40,17 +34,6 @@ export function validaDati(dati) {
   if (!dati.titolo.trim()) return 'Il titolo è obbligatorio.'
   if (!dati.data) return 'La data è obbligatoria.'
   return ''
-}
-
-export function raggruppaArgomenti(sezioni) {
-  const gruppi = []
-  ;(sezioni || []).forEach(sezione => {
-    const etichetta = sezione.gruppo || ''
-    const ultimo = gruppi[gruppi.length - 1]
-    if (ultimo && ultimo.etichetta === etichetta) ultimo.argomenti.push(sezione)
-    else gruppi.push({ etichetta, argomenti: [sezione] })
-  })
-  return gruppi
 }
 
 export function raggruppaPerPilastro(voci, pillars) {
@@ -89,7 +72,7 @@ export function descrizionePredefinita(riunione) {
 export function formActionPlan(azione, riunione, stati) {
   return {
     titolo: azione.testo || '',
-    descrizione: descrizionePredefinita(riunione),
+    descrizione: [azione.dettaglio, descrizionePredefinita(riunione)].filter(Boolean).join('\n\n').slice(0, 3000),
     responsabile: null,
     scadenza: '',
     pillar_id: azione.pillar_id || '',
@@ -122,6 +105,15 @@ export function payloadActionPlan(form) {
   return payload
 }
 
+export function issueDaArgomento(sezione) {
+  const descrizione = sezione.riepilogo || (sezione.punti || []).map(punto => (punto.titolo ? `${punto.titolo}: ${punto.testo}` : punto.testo)).join('\n')
+  return {
+    titolo: sezione.titolo.slice(0, 200),
+    descrizione: descrizione.slice(0, 3000),
+    pillar_id: sezione.pillar_id || '',
+  }
+}
+
 export function validaVoce(testo) {
   const pulito = (testo || '').trim()
   if (!pulito) return 'Il testo è obbligatorio.'
@@ -130,9 +122,11 @@ export function validaVoce(testo) {
 }
 
 export function riepilogoImportazione(esito) {
-  const argomenti = esito.argomenti ? `${esito.argomenti} ${esito.argomenti === 1 ? 'argomento' : 'argomenti'}` : ''
-  const nuove = `${esito.azioni_aggiunte} ${esito.azioni_aggiunte === 1 ? 'nuova azione' : 'nuove azioni'}`
-  const presenti = esito.azioni_trovate - esito.azioni_aggiunte
-  const gia = presenti > 0 ? ` (${presenti} già ${presenti === 1 ? 'presente' : 'presenti'})` : ''
-  return `Importati ${[argomenti, nuove].filter(Boolean).join(' e ')}${gia}.`
+  const parti = []
+  if (esito.argomenti) parti.push(`${esito.argomenti} ${esito.argomenti === 1 ? 'argomento' : 'argomenti'}`)
+  if (esito.azioni_trovate || esito.azioni_aggiunte) parti.push(`${esito.azioni_aggiunte} ${esito.azioni_aggiunte === 1 ? 'nuova azione' : 'nuove azioni'}`)
+  if (!parti.length) return 'Niente di nuovo da importare.'
+  const gia = esito.azioni_trovate - esito.azioni_aggiunte
+  const presenti = gia > 0 ? ` (${gia} già ${gia === 1 ? 'presente' : 'presenti'})` : ''
+  return `Importati ${parti.join(' e ')}${presenti}.`
 }
