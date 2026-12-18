@@ -10,10 +10,9 @@ import SteeringActionPlanModal from './SteeringActionPlanModal'
 import SteeringCopilotImport from './SteeringCopilotImport'
 import SteeringIssueEditor from './SteeringIssueEditor'
 import SteeringNote, { ListaPerPilastro, SelectPilastro } from './SteeringNote'
-import SteeringPuntoModal from './SteeringPuntoModal'
 import { PillarTag, Semaforo } from './SteeringUi'
 import { formatData, formatDataOra } from './steeringUtils'
-import { datiToPayload, infoStatoRiunione, personeUguali, validaDati } from './riunioniUtils'
+import { datiToPayload, infoStatoRiunione, issueDaArgomento, personeUguali, validaDati } from './riunioniUtils'
 
 function Card({ titolo, children, azioni }) {
   return (
@@ -156,7 +155,7 @@ function DatiForm({ riunione, chiusa, onSalva, onSporco }) {
   )
 }
 
-function Aggiungi({ etichetta, bottone, pillars, onAggiungi }) {
+function Aggiungi({ pillars, onAggiungi }) {
   const [testo, setTesto] = useState('')
   const [pillarId, setPillarId] = useState('')
   const [occupato, setOccupato] = useState(false)
@@ -177,9 +176,9 @@ function Aggiungi({ etichetta, bottone, pillars, onAggiungi }) {
   }
   return (
     <form onSubmit={invia} className="flex flex-wrap items-center gap-2">
-      <input aria-label={etichetta} value={testo} onChange={event => { setTesto(event.target.value); setErrore('') }} maxLength={1000} className={`${inputClass} min-w-[16rem] flex-1`} />
-      <SelectPilastro valore={pillarId} pillars={pillars} onChange={setPillarId} etichetta={`Pilastro: ${etichetta}`} />
-      <button type="submit" disabled={!testo.trim() || occupato} className="rounded-lg border border-warm-border bg-white px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">{bottone}</button>
+      <input aria-label="Nuova azione" value={testo} onChange={event => { setTesto(event.target.value); setErrore('') }} maxLength={1000} className={`${inputClass} min-w-[16rem] flex-1`} />
+      <SelectPilastro valore={pillarId} pillars={pillars} onChange={setPillarId} etichetta="Pilastro della nuova azione" />
+      <button type="submit" disabled={!testo.trim() || occupato} className="rounded-lg border border-warm-border bg-white px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">Aggiungi azione</button>
       {errore && <p role="alert" className="w-full text-sm text-red-700">{errore}</p>}
     </form>
   )
@@ -196,7 +195,7 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
   const [versioneDati, setVersioneDati] = useState(0)
   const [datiSporchi, setDatiSporchi] = useState(false)
   const [validazione, setValidazione] = useState(null)
-  const [puntoAttivo, setPuntoAttivo] = useState(null)
+  const [argomentoAttivo, setArgomentoAttivo] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -228,8 +227,8 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
     setMessaggio('Dati salvati.')
   }
 
-  async function aggiungi(percorso, testo, pillarId) {
-    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/${percorso}`, { testo, pillar_id: pillarId || null }), 'Aggiunta non riuscita. Riprova.')
+  async function aggiungiAzione(testo, pillarId) {
+    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/azioni`, { testo, pillar_id: pillarId || null }), 'Aggiunta non riuscita. Riprova.')
     setData(res.data)
     setMessaggio('')
   }
@@ -240,20 +239,20 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
     setMessaggio('')
   }
 
-  async function assegnaRiga(elemento, id, pillarId) {
+  async function assegnaAzione(id, pillarId) {
     setErrore('')
     try {
-      await assegnaPilastro(elemento, [id], pillarId)
+      await assegnaPilastro('azioni', [id], pillarId)
     } catch (err) {
       setErrore(err.message)
     }
   }
 
-  async function salvaDaPunto(percorso, punto, payload) {
-    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/punti/${punto._id}/${percorso}`, payload), 'Operazione non riuscita. Riprova.')
+  async function creaHotIssue(sezione, payload) {
+    const res = await chiama(() => api.post(`/steering/riunioni/${riunioneId}/argomenti/${sezione._id}/hot-issue`, payload), 'Operazione non riuscita. Riprova.')
     setData(res.data)
-    setPuntoAttivo(null)
-    setMessaggio({ 'hot-issue': 'Hot issue creata.', decisione: 'Decisione aggiunta.', azione: 'Azione aggiunta.' }[percorso])
+    setArgomentoAttivo(null)
+    setMessaggio('Hot issue creata.')
   }
 
   async function rimuovi(percorso, conferma) {
@@ -320,23 +319,16 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
   const chiusa = data.stato === 'chiusa'
   const stato = infoStatoRiunione(data.stato)
 
-  const rigaDecisione = voce => (
-    <li key={voce._id} className="flex items-start gap-2 text-sm">
-      <span className="flex-1 break-words">{voce.testo}</span>
-      <SelectPilastro valore={voce.pillar_id} pillars={data.pillars} onChange={valore => assegnaRiga('decisioni', voce._id, valore)} etichetta={`Pilastro della decisione: ${voce.testo}`} disabilitato={chiusa} />
-      {!chiusa && <button type="button" onClick={() => rimuovi(`decisioni/${voce._id}`)} aria-label={`Elimina la decisione: ${voce.testo}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>}
-    </li>
-  )
-
   const rigaAzione = voce => (
-    <li key={voce._id} className="flex flex-wrap items-center gap-3 rounded-lg border border-warm-border px-3 py-2 text-sm">
-      <span className="min-w-[14rem] flex-1 break-words">
-        {voce.testo}
+    <li key={voce._id} className="flex flex-wrap items-start gap-3 rounded-lg border border-warm-border px-3 py-2 text-sm">
+      <div className="min-w-[14rem] flex-1">
+        <span className="font-medium break-words">{voce.testo}</span>
         {voce.owner_testo && <span className="ml-2 text-xs text-gray-500">{voce.owner_testo}</span>}
-      </span>
-      <SelectPilastro valore={voce.pillar_id} pillars={data.pillars} onChange={valore => assegnaRiga('azioni', voce._id, valore)} etichetta={`Pilastro dell'azione: ${voce.testo}`} />
+        {voce.dettaglio && <p className="mt-0.5 text-xs text-gray-600 break-words">{voce.dettaglio}</p>}
+      </div>
+      <SelectPilastro valore={voce.pillar_id} pillars={data.pillars} onChange={valore => assegnaAzione(voce._id, valore)} etichetta={`Pilastro dell'azione: ${voce.testo}`} />
       {voce.action_plan ? (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-2 pt-1">
           {voce.action_plan.trovato
             ? <Link to={`/action-plan?open=${voce.action_plan.id}`} className="font-mono font-semibold text-primary hover:underline" title={voce.action_plan.titolo}>{voce.action_plan.numero}</Link>
             : <span className="font-mono text-red-700" title="L'Action Plan non esiste più">{voce.action_plan.numero} · non trovato</span>}
@@ -369,49 +361,34 @@ export default function SteeringRiunioneDettaglio({ riunioneId, onIndietro }) {
       <DatiForm key={`dati-${versioneDati}`} riunione={data} chiusa={chiusa} onSalva={salvaDati} onSporco={setDatiSporchi} />
       <Agenda agenda={data.agenda} />
       {!chiusa && <SteeringCopilotImport riunioneId={riunioneId} onImportato={riunione => { setData(riunione); setMessaggio('') }} />}
+
+      <Card titolo="Azioni">
+        {data.azioni.length === 0 && <p className="text-sm text-gray-500">Nessuna azione.</p>}
+        {data.azioni.length > 0 && <ListaPerPilastro voci={data.azioni} pillars={data.pillars} render={rigaAzione} />}
+        {!chiusa && <Aggiungi pillars={data.pillars} onAggiungi={aggiungiAzione} />}
+      </Card>
+
       {data.sezioni.length > 0 && (
         <SteeringNote
           riunione={data}
           chiusa={chiusa}
           onAssegna={(ids, pillarId) => assegnaPilastro('argomenti', ids, pillarId)}
           onElimina={() => rimuovi('note', 'Eliminare tutte le note di questa riunione?')}
-          onEsito={(tipo, punto, sezione) => setPuntoAttivo({ tipo, punto, sezione })}
+          onHotIssue={sezione => setArgomentoAttivo(sezione)}
         />
       )}
-
-      <Card titolo="Decisioni">
-        {data.decisioni.length === 0 && <p className="text-sm text-gray-500">Nessuna decisione.</p>}
-        {data.decisioni.length > 0 && <ListaPerPilastro voci={data.decisioni} pillars={data.pillars} render={rigaDecisione} />}
-        {!chiusa && <Aggiungi etichetta="Nuova decisione" bottone="Aggiungi decisione" pillars={data.pillars} onAggiungi={(testo, pillarId) => aggiungi('decisioni', testo, pillarId)} />}
-      </Card>
-
-      <Card titolo="Azioni">
-        {data.azioni.length === 0 && <p className="text-sm text-gray-500">Nessuna azione.</p>}
-        {data.azioni.length > 0 && <ListaPerPilastro voci={data.azioni} pillars={data.pillars} render={rigaAzione} />}
-        {!chiusa && <Aggiungi etichetta="Nuova azione" bottone="Aggiungi azione" pillars={data.pillars} onAggiungi={(testo, pillarId) => aggiungi('azioni', testo, pillarId)} />}
-      </Card>
 
       {chiusa && data.scatto && <Scatto scatto={data.scatto} />}
       {validazione && <SteeringActionPlanModal key={validazione._id} riunione={data} azione={validazione} pillars={data.pillars} stati={configs.stato_ap || []} onClose={() => setValidazione(null)} onCreato={actionPlanCreato} />}
-      {puntoAttivo && puntoAttivo.tipo === 'hot-issue' && (
+      {argomentoAttivo && (
         <SteeringIssueEditor
           issue={null}
-          iniziale={{ titolo: puntoAttivo.sezione.titolo.slice(0, 200), descrizione: puntoAttivo.punto.testo.slice(0, 3000), pillar_id: puntoAttivo.sezione.pillar_id || '' }}
-          sottotitolo={`Dall'argomento: ${puntoAttivo.sezione.titolo}`}
+          iniziale={issueDaArgomento(argomentoAttivo)}
+          sottotitolo={`Dall'argomento: ${argomentoAttivo.titolo}`}
           pillarId=""
           pillars={data.pillars}
-          onClose={() => setPuntoAttivo(null)}
-          onSave={payload => salvaDaPunto('hot-issue', puntoAttivo.punto, payload)}
-        />
-      )}
-      {puntoAttivo && puntoAttivo.tipo !== 'hot-issue' && (
-        <SteeringPuntoModal
-          tipo={puntoAttivo.tipo}
-          sezione={puntoAttivo.sezione}
-          punto={puntoAttivo.punto}
-          pillars={data.pillars}
-          onClose={() => setPuntoAttivo(null)}
-          onConferma={payload => salvaDaPunto(puntoAttivo.tipo, puntoAttivo.punto, payload)}
+          onClose={() => setArgomentoAttivo(null)}
+          onSave={payload => creaHotIssue(argomentoAttivo, payload)}
         />
       )}
     </div>
