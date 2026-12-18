@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
 import { Plus, Trash2, Users, Calendar, Copy, Settings as SettingsIcon, X, Upload } from 'lucide-react'
 import api from '../../services/api'
+import { useAuth } from '../../context/AuthContext'
 import UserPicker from '../UserPicker'
 import SkillRadarChart from './SkillRadarChart'
 import SkillMatrixImport from './SkillMatrixImport'
@@ -34,6 +35,8 @@ function accumulate(cell, acc) {
 }
 
 export default function SkillMatrixTab({ pillar, color }) {
+  const auth = useAuth() || {}
+  const isAdmin = Boolean(auth.isAdmin) || (auth.user && auth.user.role) === 'admin'
   const [availableYears, setAvailableYears] = useState([])
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [matrix, setMatrix] = useState(null)
@@ -45,7 +48,8 @@ export default function SkillMatrixTab({ pillar, color }) {
   const [showAddMember, setShowAddMember] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [showImport, setShowImport] = useState(false)
-  const [importMessage, setImportMessage] = useState('')
+  const [notice, setNotice] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     loadYears()
@@ -113,9 +117,37 @@ export default function SkillMatrixTab({ pillar, color }) {
     setSelectedYear(y)
   }
 
+  async function deleteYear() {
+    if (!editMode || !isAdmin || !matrix || deleting) return
+    const anno = selectedYear
+    const membri = (matrix.members || []).length
+    const celle = Object.keys(matrix.valori || {}).length
+    const conferma = `Eliminare la skill matrix ${anno} di ${pillar.sigla}?\n\nVengono cancellati ${membri} ${membri === 1 ? 'membro' : 'membri'} e ${celle} ${celle === 1 ? 'cella' : 'celle'} di valori. Le competenze del pillar e gli altri anni non vengono toccati.\n\nL'operazione non si può annullare.`
+    if (!confirm(conferma)) return
+    if (window._skillMatrixSaveTimer) clearTimeout(window._skillMatrixSaveTimer)
+    setDeleting(true)
+    try {
+      await api.delete(`/pillars/${pillar._id}/skill-matrix/${anno}`)
+      const res = await api.get(`/pillars/${pillar._id}/skill-matrix`)
+      const rimasti = res.data || []
+      setAvailableYears(rimasti)
+      if (rimasti.length > 0) {
+        setNotice(`Skill matrix ${anno} eliminata. Ora vedi il ${rimasti[0].anno}.`)
+        setSelectedYear(rimasti[0].anno)
+      } else {
+        setNotice(`Skill matrix ${anno} eliminata. Non ci sono altri anni: l'anno resta vuoto.`)
+        loadMatrix()
+      }
+    } catch (err) {
+      alert('Errore: ' + (err.response?.data?.detail || err.message))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   function handleImportDone(esito) {
     setShowImport(false)
-    setImportMessage(esito.messaggio)
+    setNotice(esito.messaggio)
     if (esito.pillarId !== pillar._id) return
     loadYears()
     loadCompetenze()
@@ -253,6 +285,16 @@ export default function SkillMatrixTab({ pillar, color }) {
                 <Copy size={12} className="inline mr-1" /> Duplica anno precedente
               </button>
             )}
+            {editMode && isAdmin && (
+              <button
+                type="button"
+                onClick={deleteYear}
+                disabled={saving || deleting}
+                className="text-xs px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 disabled:opacity-50"
+              >
+                <Trash2 size={12} className="inline mr-1" /> {deleting ? 'Elimino...' : 'Elimina anno'}
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2 text-xs text-gray-500" aria-live="polite">
             {saving && <span>Salvataggio...</span>}
@@ -289,10 +331,10 @@ export default function SkillMatrixTab({ pillar, color }) {
         </div>
       </div>
 
-      {importMessage && (
+      {notice && (
         <div role="status" className="flex items-start justify-between gap-3 bg-green-50 border-l-4 border-green-500 rounded-r-lg p-3 text-sm text-green-800">
-          <span>{importMessage}</span>
-          <button type="button" onClick={() => setImportMessage('')} aria-label="Chiudi il messaggio" className="shrink-0 hover:bg-green-100 p-0.5 rounded">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice('')} aria-label="Chiudi il messaggio" className="shrink-0 hover:bg-green-100 p-0.5 rounded">
             <X size={14} />
           </button>
         </div>
