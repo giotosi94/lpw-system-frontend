@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, Fragment } from 'react'
-import { Plus, Trash2, Users, Calendar, Copy, Settings as SettingsIcon, X } from 'lucide-react'
+import { Plus, Trash2, Users, Calendar, Copy, Settings as SettingsIcon, X, Upload } from 'lucide-react'
 import api from '../../services/api'
 import UserPicker from '../UserPicker'
 import SkillRadarChart from './SkillRadarChart'
+import SkillMatrixImport from './SkillMatrixImport'
 
 const CATEGORIE = [
   { id: 'lpw_concetti_base', label: 'LPW - Concetti base', color: '#1F3864' },
@@ -43,6 +44,8 @@ export default function SkillMatrixTab({ pillar, color }) {
   const [selectedMemberId, setSelectedMemberId] = useState(null)
   const [showAddMember, setShowAddMember] = useState(false)
   const [editMode, setEditMode] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [importMessage, setImportMessage] = useState('')
 
   useEffect(() => {
     loadYears()
@@ -110,18 +113,25 @@ export default function SkillMatrixTab({ pillar, color }) {
     setSelectedYear(y)
   }
 
+  function handleImportDone(esito) {
+    setShowImport(false)
+    setImportMessage(esito.messaggio)
+    if (esito.pillarId !== pillar._id) return
+    loadYears()
+    loadCompetenze()
+    if (esito.anno !== selectedYear) setSelectedYear(esito.anno)
+    else loadMatrix()
+  }
+
   function updateCella(memberId, competenzaId, field, value) {
     if (!editMode) return
     const key = `${memberId}_${competenzaId}`
     const currentVal = matrix.valori?.[key] || {}
     const newCell = { ...currentVal }
     newCell[field] = value === '' ? null : parseInt(value)
-
     const newValori = { ...(matrix.valori || {}) }
     newValori[key] = newCell
-
     setMatrix({ ...matrix, valori: newValori })
-
     if (window._skillMatrixSaveTimer) clearTimeout(window._skillMatrixSaveTimer)
     window._skillMatrixSaveTimer = setTimeout(() => {
       saveMatrix({ valori: newValori })
@@ -244,11 +254,19 @@ export default function SkillMatrixTab({ pillar, color }) {
               </button>
             )}
           </div>
-
           <div className="flex items-center gap-2 text-xs text-gray-500" aria-live="polite">
             {saving && <span>Salvataggio...</span>}
           </div>
           <div className="flex items-center gap-2">
+            {editMode && (
+              <button
+                onClick={() => setShowImport(true)}
+                className="px-3 py-1.5 rounded-lg text-sm border-2 flex items-center gap-2 hover:bg-gray-50"
+                style={{ borderColor: color, color }}
+              >
+                <Upload size={14} /> Importa da Excel
+              </button>
+            )}
             {editMode && (
               <button
                 onClick={() => setShowConfigCompetenze(true)}
@@ -270,6 +288,15 @@ export default function SkillMatrixTab({ pillar, color }) {
           </div>
         </div>
       </div>
+
+      {importMessage && (
+        <div role="status" className="flex items-start justify-between gap-3 bg-green-50 border-l-4 border-green-500 rounded-r-lg p-3 text-sm text-green-800">
+          <span>{importMessage}</span>
+          <button type="button" onClick={() => setImportMessage('')} aria-label="Chiudi il messaggio" className="shrink-0 hover:bg-green-100 p-0.5 rounded">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {competenze.length === 0 && (
         <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-4 text-sm text-yellow-800">
@@ -392,7 +419,6 @@ export default function SkillMatrixTab({ pillar, color }) {
               ))}
             </tbody>
           </table>
-
           {editMode && (
               <div className="p-3 border-t bg-gray-50">
                 <button
@@ -438,6 +464,16 @@ export default function SkillMatrixTab({ pillar, color }) {
           competenze={competenze}
           onClose={() => setShowConfigCompetenze(false)}
           onSaved={() => { loadCompetenze(); loadMatrix() }}
+        />
+      )}
+
+      {showImport && (
+        <SkillMatrixImport
+          pillar={pillar}
+          color={color}
+          anno={selectedYear}
+          onClose={() => setShowImport(false)}
+          onDone={handleImportDone}
         />
       )}
 
@@ -555,7 +591,6 @@ function ConfigCompetenzeModal({ pillar, color, competenze, onClose, onSaved }) 
           <div className="text-sm text-gray-600">
             Aggiungi le competenze specifiche del pillar dentro le 6 categorie standard LPW.
           </div>
-
           {CATEGORIE.map(cat => {
             const catItems = items.filter(i => i.categoria_id === cat.id)
             return (
@@ -608,7 +643,6 @@ function ConfigCompetenzeModal({ pillar, color, competenze, onClose, onSaved }) 
               </div>
             )
           })}
-
           <div className="flex justify-end pt-3 border-t">
             <button
               onClick={handleClose}
