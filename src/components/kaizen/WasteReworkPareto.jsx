@@ -3,18 +3,20 @@ import { RefreshCw, Upload } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import ParetoChart from '../pillar/ParetoChart'
-import WastePivot from './WastePivot'
 
 const RAGGRUPPAMENTI = [
-  { value: 'desc_comp', label: 'Tipologia di scarto / rework' },
-  { value: 'centro_lavoro', label: 'Linea (centro di lavoro)' },
-  { value: 'chiave', label: 'Famiglia prodotto (chiave attrezzaggio)' },
+  { value: 'desc_comp', label: 'Tipologia' },
+  { value: 'centro_lavoro', label: 'Linea' },
+  { value: 'chiave', label: 'Famiglia prodotto' },
   { value: 'prodotto', label: 'Prodotto' },
   { value: 'reparto', label: 'Reparto' },
   { value: 'mese', label: 'Mese' },
   { value: 'settimana', label: 'Settimana' },
-  { value: 'tipo', label: 'Scarto (SCA) o Rework (REW)' },
+  { value: 'tipo', label: 'Scarto / Rework' },
 ]
+
+const MAX_CAMPI = 3
+const campiDi = valore => String(valore || '').split(',').map(campo => campo.trim()).filter(campo => RAGGRUPPAMENTI.some(r => r.value === campo))
 
 const FILTRI_INIZIALI = {
   raggruppa_per: 'desc_comp',
@@ -82,9 +84,9 @@ function costruisciParametri(filtri) {
   return params
 }
 
-function Campo({ label, children, hint }) {
+function Campo({ label, children, hint, className = '' }) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${className}`}>
       <label className="block text-xs font-bold text-gray-600 uppercase mb-1">{label}</label>
       {children}
       {hint && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
@@ -341,21 +343,22 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
     })
   }
 
-  const applicaCella = coppie => setFiltri(prec => {
-    const next = { ...prec, logica: 'and' }
-    coppie.forEach(({ dim, label }) => {
-      if (!label || /^altr/i.test(label)) return
-      if (dim === 'centro_lavoro') next.linea = [label]
-      else if (dim === 'desc_comp') next.desc_comp = [label]
-      else if (dim === 'chiave') next.chiave = [label]
-      else if (dim === 'prodotto') next.prodotto = [label]
-      else if (dim === 'reparto') next.reparto = [label]
-      else if (dim === 'tipo' && /REW/i.test(label)) next.tipo = 'REW'
-      else if (dim === 'tipo' && /SCA/i.test(label)) next.tipo = 'SCA'
-      else if (dim === 'mese' && !periodo) { next.mese_da = label; next.mese_a = label }
-    })
-    return next
-  })
+  const campiGruppo = campiDi(filtri.raggruppa_per).length ? campiDi(filtri.raggruppa_per) : ['desc_comp']
+
+  const alternaCampo = campo => {
+    const attuali = campiGruppo
+    let prossimi
+    if (attuali.includes(campo)) {
+      if (attuali.length === 1) return
+      prossimi = attuali.filter(c => c !== campo)
+    } else {
+      if (attuali.length >= MAX_CAMPI) return
+      prossimi = [...attuali, campo]
+    }
+    aggiorna('raggruppa_per', prossimi.join(','))
+  }
+
+  const titoloGruppo = campiGruppo.map(campo => RAGGRUPPAMENTI.find(r => r.value === campo)?.label || campo).join(' + ')
 
   const azzera = () => setFiltri({ ...FILTRI_INIZIALI })
 
@@ -424,14 +427,27 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
             <Campo label="Linea (centro di lavoro)" hint="Una o più linee.">
               <MultiSelect options={opzioni.linee} value={filtri.linea} onChange={(v) => aggiorna('linea', v)} placeholder="Tutte le linee" />
             </Campo>
-            <Campo label="Raggruppa per">
-              <select
-                value={filtri.raggruppa_per}
-                onChange={(e) => aggiorna('raggruppa_per', e.target.value)}
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-              >
-                {RAGGRUPPAMENTI.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-              </select>
+            <Campo label="Raggruppa per (righe pivot)" hint={`Clicca le colonne nell'ordine voluto, massimo ${MAX_CAMPI}. Ogni barra del Pareto è una combinazione.`}>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Colonne di raggruppamento">
+                {RAGGRUPPAMENTI.map(r => {
+                  const posizione = campiGruppo.indexOf(r.value)
+                  const attivo = posizione >= 0
+                  const bloccato = !attivo && campiGruppo.length >= MAX_CAMPI
+                  return (
+                    <button
+                      key={r.value}
+                      type="button"
+                      onClick={() => alternaCampo(r.value)}
+                      aria-pressed={attivo}
+                      disabled={bloccato}
+                      className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium disabled:opacity-40 ${attivo ? 'border-primary bg-primary text-white' : 'bg-white text-gray-600 hover:border-primary hover:text-primary'}`}
+                    >
+                      {attivo && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-bold text-primary">{posizione + 1}</span>}
+                      {r.label}
+                    </button>
+                  )
+                })}
+              </div>
             </Campo>
             <Campo label="Tipo">
               <select
@@ -546,10 +562,6 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
             </div>
           )}
 
-          {dati && (
-            <WastePivot params={costruisciParametri(filtriEffettivi)} top={filtri.top} versione={versione} onFiltra={applicaCella} />
-          )}
-
           <div className={caricamento ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
             {dati && dati.elementi.length === 0 ? (
               <div className="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-400">
@@ -559,7 +571,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
               <ParetoChart
                 losses={dati.elementi}
                 title="Pareto Scarto e Rework"
-                subtitle={`${RAGGRUPPAMENTI.find(r => r.value === filtri.raggruppa_per)?.label || ''} - kg`}
+                subtitle={`${titoloGruppo} - kg`}
                 targetPercent={80}
                 unit="kg"
               />
