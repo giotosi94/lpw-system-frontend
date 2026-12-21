@@ -53,11 +53,6 @@ function steeringOrigin(ap) {
   return origine && origine.tipo === 'steering' && origine.id ? origine : null
 }
 
-function steeringText(origine) {
-  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(origine.data || ''))
-  return date ? `Steering ${date[3]}/${date[2]}/${date[1]}` : 'Steering'
-}
-
 function collegatoInfo(ap) {
   const origin = getActionPlanOrigin(ap)
   const label = String(ap.parent_label || '').trim()
@@ -66,7 +61,7 @@ function collegatoInfo(ap) {
   const text = origin === 'dashboard' ? (label || code) : code
   const steering = steeringOrigin(ap)
   if (steering && (origin === 'pillar' || origin === 'manuale')) {
-    return { origin: 'steering', label: steering.label || 'Steering', text: steeringText(steering), steering }
+    return { origin: 'steering', label: steering.label || 'Steering', text: 'Steering', steering }
   }
   return { origin, label, text }
 }
