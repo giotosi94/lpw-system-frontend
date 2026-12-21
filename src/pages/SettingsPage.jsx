@@ -79,10 +79,10 @@ const SECTIONS = [
       },
       {
         id: 'checklist_gemba_standard',
-        label: 'Checklist Gemba Standard',
+        label: 'Checklist Gemba Standard/Major',
         color: 'red',
-        description: 'Domande della checklist Gemba dello Standard Kaizen.',
-        usedIn: ['Standard Kaizen (3 - Gemba)'],
+        description: 'Domande della checklist Gemba dello Standard/Major Kaizen.',
+        usedIn: ['Standard/Major Kaizen (3 - Gemba)'],
       },
     ],
   },

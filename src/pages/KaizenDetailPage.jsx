@@ -61,7 +61,7 @@ const LIVELLI = ['Quick', 'Standard', 'Major', 'Progetto']
 
 const livelloConfig = {
   Quick: { Icon: Zap, color: '#10b981', label: 'Quick Kaizen', desc: 'Risoluzione rapida' },
-  Standard: { Icon: BarChart3, color: '#3b82f6', label: 'Standard Kaizen', desc: 'Progetto strutturato' },
+  Standard: { Icon: BarChart3, color: '#3b82f6', label: 'Standard/Major Kaizen', desc: 'Progetto strutturato' },
   Major: { Icon: Trophy, color: '#8b5cf6', label: 'Major Kaizen', desc: 'Iniziativa Pillar' },
   Progetto: { Icon: Target, color: '#0f766e', label: 'Progetto', desc: 'Più Kaizen collegati' },
 }
@@ -512,7 +512,7 @@ const [reparti, setReparti] = useState([])
         </button>
         <div className="flex flex-wrap justify-between items-start gap-3">
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2 text-xs text-white/70"><span>{[kaizen.numero, livelloAttuale].filter(Boolean).join(' · ')}</span>{kaizen.stato && <span className={`lpw-badge ${{ 'Aperto': 'lpw-badge-ok', 'In Corso': 'lpw-badge-warn', 'Cancelled': 'lpw-badge-danger' }[kaizen.stato] ?? ''}`}>{kaizen.stato}</span>}</p>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-white/70"><span>{[kaizen.numero, livelloConfig[livelloAttuale]?.label || livelloAttuale].filter(Boolean).join(' · ')}</span>{kaizen.stato && <span className={`lpw-badge ${{ 'Aperto': 'lpw-badge-ok', 'In Corso': 'lpw-badge-warn', 'Cancelled': 'lpw-badge-danger' }[kaizen.stato] ?? ''}`}>{kaizen.stato}</span>}</p>
             <h1 className="mt-1 break-words text-xl font-semibold text-white">{kaizen.titolo || 'Kaizen'}</h1>
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
@@ -633,7 +633,7 @@ const [reparti, setReparti] = useState([])
             <BarChart3 size={22} className="text-blue-600 flex-shrink-0" />
             <div>
               <div className="text-sm font-semibold text-blue-900">
-                Questo {livelloAttuale} Kaizen fa parte del progetto {parentKaizen.numero}
+                Questo {livelloConfig[livelloAttuale]?.label || livelloAttuale} fa parte del progetto {parentKaizen.numero}
               </div>
               <div className="text-xs text-blue-700">
                 {parentKaizen.titolo || 'Progetto Standard'}
@@ -1685,7 +1685,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
       const res = await api.post('/kaizens/', {
         titolo: newTitolo,
         livello: nuovoLivello,
-        tipo: `${nuovoLivello} Kaizen`,
+        tipo: livelloConfig[nuovoLivello]?.label || `${nuovoLivello} Kaizen`,
         reparto: kaizenReparto || '',
         linea: kaizenLinea || '',
         parent_kaizen_id: kaizenId,
@@ -1694,7 +1694,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
       setShowCreateModal(false)
       loadFigli()
       onUpdate?.()
-      alert(`${nuovoLivello} Kaizen ${res.data?.numero} creato e collegato a ${kaizenNumero}.`)
+      alert(`${livelloConfig[nuovoLivello]?.label || nuovoLivello} ${res.data?.numero} creato e collegato a ${kaizenNumero}.`)
     } catch (err) {
       console.error(err)
       alert('Errore durante la creazione: ' + (err.response?.data?.detail || err.message))
@@ -1915,7 +1915,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
                     className="w-full border rounded-lg px-3 py-2"
                   >
                     <option value="Quick">Quick Kaizen</option>
-                    <option value="Standard">Standard Kaizen</option>
+                    <option value="Standard">Standard/Major Kaizen</option>
                   </select>
                 </div>
               )}
@@ -2067,7 +2067,7 @@ function FigliTab({ kaizenId, kaizenNumero, kaizenLivello, kaizenReparto, kaizen
         isProgetto ? null : <div className="lpw-card p-12 text-center">
           <h3 className="text-lg font-semibold mb-1">Nessun {nomeFiglio} ancora</h3>
           <p className="text-sm text-gray-500 mb-4">
-            {`Un ${kaizenLivello} Kaizen può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.`}
+            {`Un ${livelloConfig[kaizenLivello]?.label || kaizenLivello} può includere Quick Kaizen più piccoli per gestire sotto-problemi specifici.`}
           </p>
           {!hideCreate && (
             <button onClick={() => setShowCreateModal(true)} className="text-primary hover:underline">

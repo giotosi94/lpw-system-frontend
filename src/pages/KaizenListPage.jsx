@@ -11,7 +11,7 @@ import UserInitials from '../components/UserInitials'
 
 const TIPOLOGIE_KAIZEN = [
   { value: 'Quick', label: 'Quick Kaizen', desc: 'Risoluzione rapida (1-3 giorni)' },
-  { value: 'Standard', label: 'Standard Kaizen', desc: 'Progetto strutturato (1-4 settimane)' },
+  { value: 'Standard', label: 'Standard/Major Kaizen', desc: 'Progetto strutturato (1-4 settimane)' },
   { value: 'Progetto', label: 'Progetto', desc: 'Più filoni, struttura libera (oltre 3 mesi)' },
 ]
 
@@ -758,7 +758,7 @@ export default function KaizenListPage() {
       const payload = {
         ...formClean,
         livello: newKaizen.tipo,
-        tipo: newKaizen.tipo === 'Progetto' ? 'Progetto' : `${newKaizen.tipo} Kaizen`,
+        tipo: TIPOLOGIE_KAIZEN.find(item => item.value === newKaizen.tipo)?.label || newKaizen.tipo,
         creatore_id: user?.id || null,
         creatore_nome: user?.full_name || user?.username || 'Default User',
         team_leader_id,
