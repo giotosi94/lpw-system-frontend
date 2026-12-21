@@ -46,7 +46,7 @@ function deadlineText(ap, states = [], today = new Date()) {
   }
 }
 
-const STEERING_PATH = '/pillars?tab=steering&sezione=riunioni&riunione='
+const STEERING_PATH = '/pillars?vista=steering&sezione=riunioni&riunione='
 
 function steeringOrigin(ap) {
   const origine = ap.origine
