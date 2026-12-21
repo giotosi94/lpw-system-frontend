@@ -3,6 +3,8 @@ import { Plus, X } from 'lucide-react'
 import api from '../../services/api'
 import ParetoChart from '../pillar/ParetoChart'
 import WasteReworkPareto from './WasteReworkPareto'
+import StainPareto from './StainPareto'
+import { formatKg } from '../deployment/deploymentPivotUtils'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ImageUpload from '../ImageUpload'
 import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_STANDARD } from './GembaChecklist'
@@ -44,12 +46,6 @@ const FONTI = [
 
 const KPI_UNITS = ['%', 'nr', 'kg', '€', 'min', 'h']
 
-const STAIN_TIPI = [
-  { id: 'rework', label: 'Rework' },
-  { id: 'scarto', label: 'Scarto' },
-  { id: 'non_classificato', label: 'Altre causali' },
-]
-
 const AP_STEP_GEMBA = 'std_v2_gemba'
 
 const uid = () => globalThis.crypto?.randomUUID?.() || `id_${Date.now()}_${Math.random().toString(16).slice(2)}`
@@ -62,7 +58,7 @@ const num = value => {
 
 const fmt = value => (value === null || !Number.isFinite(value)
   ? '—'
-  : new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(value))
+  : new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2, useGrouping: 'always' }).format(value))
 
 const input = 'w-full min-w-0 border rounded-lg px-3 py-2 text-sm bg-white'
 const label = 'block text-xs font-bold text-gray-600 uppercase mb-1'
@@ -368,7 +364,6 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   const periodo = dati.periodo || { dal: dati.stain?.dal || '', al: dati.stain?.al || '' }
   const perdite = Array.isArray(dati.perdite) ? dati.perdite : []
   const selezionate = Array.isArray(dati.selezionate) ? dati.selezionate : []
-  const vociWaste = Array.isArray(dati.voci_waste) ? dati.voci_waste : []
   const set = patch => updateStep(setKaizen, 'deployment', patch)
   const sorted = [...perdite].sort((a, b) => (num(b.value) || 0) - (num(a.value) || 0))
   const unita = [...new Set(perdite.map(item => item.unit).filter(Boolean))]
@@ -378,13 +373,14 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
 
   const sostituisciStain = (items, extra = {}) => {
     const attuali = perdite.filter(item => item.fonte === 'stain')
-    if (attuali.length && !confirm(`Sostituire le ${attuali.length} perdite STAIN attuali con quelle caricate?`)) return
+    if (attuali.length && !confirm(`Sostituire le ${attuali.length} perdite STAIN attuali con quelle caricate?`)) return false
     set(current => ({
       ...current,
       ...extra,
       perdite: [...(current.perdite || []).filter(item => item.fonte !== 'stain'), ...items],
       selezionate: [],
     }))
+    return true
   }
 
   const toggle = id => set(current => {
@@ -430,33 +426,40 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
         <WasteReworkPareto
           config={dati.waste_config}
           onConfigChange={config => set({ waste_config: config })}
-          selected={vociWaste}
-          onSelect={voci => set({ voci_waste: voci })}
           locked={locked}
           periodo={periodo}
         />
       )}
 
       {fonte === 'stain' && (
-        <StainLoader meta={dati.stain} locked={locked} periodo={periodo} onLoad={(items, meta) => sostituisciStain(items, { stain: meta })} />
+        <StainPareto
+          meta={dati.stain}
+          config={dati.stain_pivot}
+          onConfigChange={layout => set({ stain_pivot: layout })}
+          salvate={perditeFonte}
+          locked={locked}
+          periodo={periodo}
+          onLoad={(items, meta) => sostituisciStain(items, { stain: meta })}
+        />
       )}
 
       {fonte === 'manuale' && !locked && (
         <ManualLossForm onAdd={row => set(current => ({ ...current, perdite: [...(current.perdite || []), row] }))} />
       )}
 
-      {fonte !== 'waste_rework' && (perditeFonte.length === 0 ? (
+      {fonte === 'manuale' && (perditeFonte.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
-          {fonte === 'stain' ? 'Nessuna perdita: carica i dati da STAIN.' : 'Nessuna perdita: inseriscile a mano.'}
+          Nessuna perdita: inseriscile a mano.
         </div>
       ) : (
         <>
           <ParetoChart
             losses={perditeFonte.map(item => ({ id: item.id, label: item.label, value: num(item.value) || 0 }))}
             title="Pareto delle perdite"
-            subtitle={fonte === 'stain' ? 'STAIN' : 'Inserimento manuale'}
-            targetPercent={80}
+            subtitle="Inserimento manuale"
             unit={unitaComune}
+            soloBarre
+            formatValue={formatKg}
           />
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
@@ -504,104 +507,6 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
         </>
       ))}
     </StepCard>
-  )
-}
-
-function StainLoader({ meta, onLoad, locked, periodo }) {
-  const [linee, setLinee] = useState([])
-  const [form, setForm] = useState(() => ({
-    dal: meta?.dal || '',
-    al: meta?.al || '',
-    linea: meta?.linea || '',
-    tipi: Array.isArray(meta?.tipi) && meta.tipi.length ? meta.tipi : STAIN_TIPI.map(item => item.id),
-  }))
-  const [busy, setBusy] = useState(false)
-  const [errore, setErrore] = useState('')
-
-  useEffect(() => {
-    let attivo = true
-    api.get('/stain/linee')
-      .then(res => { if (attivo) setLinee(res.data || []) })
-      .catch(err => { if (attivo) setErrore(err.response?.data?.detail || 'Impossibile caricare le linee STAIN') })
-    return () => { attivo = false }
-  }, [])
-
-  const carica = async () => {
-    const dal = periodo?.dal || ''
-    const al = periodo?.al || ''
-    if (!dal || !al) { setErrore('Indica il periodo da-a'); return }
-    if (dal > al) { setErrore('Il periodo finale precede quello iniziale'); return }
-    if (!form.linea) { setErrore('Seleziona la linea STAIN'); return }
-    if (!form.tipi.length) { setErrore('Seleziona almeno un tipo di perdita'); return }
-    setBusy(true)
-    setErrore('')
-    try {
-      const res = await api.get('/stain/scarti', {
-        params: { dal, al, linea: form.linea, tipi: [...form.tipi].sort().join(',') },
-        timeout: 180000,
-      })
-      const adesso = Date.now()
-      const items = (res.data?.pareto || []).map((row, index) => ({
-        id: `stain_${adesso}_${index}`,
-        label: [row.codice, row.causale].filter(Boolean).join(' - ') || 'Senza causale',
-        value: Number(row.kg) || 0,
-        unit: 'kg',
-        fonte: 'stain',
-      }))
-      if (!items.length) { setErrore('Nessuno scarto trovato in STAIN per periodo e linea scelti'); return }
-      onLoad(items, { ...form, dal, al, totale_kg: res.data?.totale_kg ?? null, caricato_il: new Date().toISOString() })
-    } catch (err) {
-      setErrore(err.response?.data?.detail || (err.code === 'ECONNABORTED' ? 'Tempo scaduto: riduci il periodo e riprova' : 'Caricamento STAIN non riuscito'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className={label} htmlFor="std-stain-linea">Linea STAIN</label>
-          <select id="std-stain-linea" value={form.linea} disabled={locked || busy} onChange={event => setForm({ ...form, linea: event.target.value })} className={input}>
-            <option value="">Seleziona linea</option>
-            {form.linea && !linee.some(row => row.valore === form.linea) && <option value={form.linea}>{form.linea}</option>}
-            {linee.map(row => (
-              <option key={`${row.reparto}-${row.valore}`} value={row.valore}>{row.nome} / {row.reparto}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {STAIN_TIPI.map(item => (
-          <label key={item.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              disabled={locked || busy}
-              checked={form.tipi.includes(item.id)}
-              onChange={event => setForm({
-                ...form,
-                tipi: event.target.checked ? [...form.tipi, item.id] : form.tipi.filter(tipo => tipo !== item.id),
-              })}
-            />
-            {item.label}
-          </label>
-        ))}
-        <button
-          type="button"
-          onClick={carica}
-          disabled={locked || busy}
-          className="ml-auto rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50"
-        >
-          {busy ? 'Caricamento...' : 'Carica da STAIN'}
-        </button>
-      </div>
-      {meta?.caricato_il && (
-        <p className="text-xs text-gray-500">
-          Ultimo caricamento: {new Date(meta.caricato_il).toLocaleString('it-IT')} · linea {meta.linea} · dal {meta.dal} al {meta.al}
-        </p>
-      )}
-      {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
-    </div>
   )
 }
 
