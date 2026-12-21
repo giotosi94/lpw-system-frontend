@@ -13,7 +13,7 @@ export default function MpInfoDetails({ item, onClose, children }) {
   return <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"><div role="dialog" aria-modal="true" aria-label="Dettaglio MP Info" className="bg-white rounded-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
     <div className="flex justify-between gap-3"><h3 className="font-bold text-lg">{item.title}</h3><button type="button" aria-label="Chiudi dettaglio" onClick={onClose} className="border rounded px-3 py-1 self-start">Chiudi</button></div>
     <p className="text-sm"><strong>{item.status}</strong> · {item.pillar_label}</p>
-    <Link to={`/major-kaizen/${item.major_id}`} className="text-sm text-primary underline">{item.major_label || 'Apri progetto di origine'}</Link>
+    <Link to={`/kaizen/${item.kaizen_id}`} className="text-sm text-primary underline">{item.major_label || 'Apri progetto di origine'}</Link>
     <p className="text-sm text-gray-600">{[item.department, item.line, item.machine].filter(Boolean).join(' / ')}</p>
     <div className="text-sm"><strong>Soluzione applicata</strong><p className="whitespace-pre-wrap">{item.solution}</p></div>
     <div className="text-sm"><strong>Apprendimento per le future macchine</strong><p className="whitespace-pre-wrap">{item.learning}</p></div>
