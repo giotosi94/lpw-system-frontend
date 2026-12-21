@@ -3,6 +3,7 @@ import { RefreshCw, Upload } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import ParetoChart from '../pillar/ParetoChart'
+import WastePivot from './WastePivot'
 
 const RAGGRUPPAMENTI = [
   { value: 'desc_comp', label: 'Tipologia di scarto / rework' },
@@ -165,7 +166,6 @@ function MultiSelect({ options, value, onChange, placeholder }) {
           </button>
         )}
       </div>
-
       {aperto && (
         <div className="absolute left-0 right-0 z-30 mt-1 rounded-lg border bg-white shadow-lg">
           <div className="space-y-2 border-b p-2">
@@ -273,6 +273,7 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
   }, [filtri])
 
   const aggiorna = (campo, valore) => setFiltri(prec => ({ ...prec, [campo]: valore }))
+
   const voceSelezionata = label => selected.includes(label)
   const alternaVoce = label => {
     if (!onSelect || locked) return
@@ -340,6 +341,22 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
     })
   }
 
+  const applicaCella = coppie => setFiltri(prec => {
+    const next = { ...prec, logica: 'and' }
+    coppie.forEach(({ dim, label }) => {
+      if (!label || /^altr/i.test(label)) return
+      if (dim === 'centro_lavoro') next.linea = [label]
+      else if (dim === 'desc_comp') next.desc_comp = [label]
+      else if (dim === 'chiave') next.chiave = [label]
+      else if (dim === 'prodotto') next.prodotto = [label]
+      else if (dim === 'reparto') next.reparto = [label]
+      else if (dim === 'tipo' && /REW/i.test(label)) next.tipo = 'REW'
+      else if (dim === 'tipo' && /SCA/i.test(label)) next.tipo = 'SCA'
+      else if (dim === 'mese' && !periodo) { next.mese_da = label; next.mese_a = label }
+    })
+    return next
+  })
+
   const azzera = () => setFiltri({ ...FILTRI_INIZIALI })
 
   const soloNocciole = () => setFiltri(prec => ({
@@ -349,7 +366,6 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
   }))
 
   const opzioniDescComp = useMemo(() => opzioni.desc_comp.map(d => d.desc_comp), [opzioni.desc_comp])
-
   const conProduzione = dati?.elementi?.some(e => e.pct_su_prodotto !== undefined)
 
   const intestazioneFonte = () => {
@@ -528,6 +544,10 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
                 <div className="text-lg font-bold text-gray-700">{formatPct(dati.pct_su_prodotto)}</div>
               </div>
             </div>
+          )}
+
+          {dati && (
+            <WastePivot params={costruisciParametri(filtriEffettivi)} top={filtri.top} versione={versione} onFiltra={applicaCella} />
           )}
 
           <div className={caricamento ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
