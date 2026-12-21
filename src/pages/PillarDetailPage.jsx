@@ -285,7 +285,7 @@ function ActionPlanTab({ actionPlans: allActionPlans, pillar, color, onReload })
         onUnlinkAP={unlinkAP}
         onChangeStato={changeStato}
         unlinkLabel="Scollega dal Pillar"
-        showCollegato={false}
+        showCollegato={true}
         showStepGant={false}
         showKanban={true}
         showCalendar={true}
