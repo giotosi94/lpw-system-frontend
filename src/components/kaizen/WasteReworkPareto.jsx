@@ -324,29 +324,33 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
     return { voci: ordinate.slice(0, MAX_COLONNE).map(([label]) => label), altro: ordinate.length > MAX_COLONNE }
   }, [albero, dati])
 
-  const nodoFocus = useMemo(() => {
-    if (!albero) return null
-    let nodo = albero
-    for (const chiave of focus) {
-      const figlio = nodo.figli.get(chiave)
-      if (!figlio) return albero
-      nodo = figlio
-    }
-    return nodo
-  }, [albero, focus])
-
-  const pareto = useMemo(() => {
-    if (!nodoFocus) return []
-    const figli = figliOrdinati(nodoFocus)
-    const elementi = figli.slice(0, top).map(nodo => ({ id: nodo.label, label: nodo.label, value: Math.round(nodo.tot * 10) / 10 }))
+  const paretoDi = nodo => {
+    if (!nodo) return []
+    const figli = figliOrdinati(nodo)
+    const elementi = figli.slice(0, top).map(item => ({ id: item.label, label: item.label, value: Math.round(item.tot * 10) / 10 }))
     if (figli.length > top) {
       const resto = figli.slice(top)
-      elementi.push({ id: '__altri', label: `Altri (${resto.length})`, value: Math.round(resto.reduce((s, n) => s + n.tot, 0) * 10) / 10, color: '#A5A5A5' })
+      elementi.push({ id: '__altri', label: `Altri (${resto.length})`, value: Math.round(resto.reduce((somma, item) => somma + item.tot, 0) * 10) / 10, color: '#A5A5A5' })
     }
     return elementi
-  }, [nodoFocus, top])
+  }
 
-  const livelloPareto = dati?.righe?.[focus.length]
+  const livelliPareto = useMemo(() => {
+    if (!albero || !dati?.righe?.length) return []
+    const livelli = []
+    let nodo = albero
+    for (let i = 0; i < dati.righe.length; i += 1) {
+      livelli.push({ indice: i, campo: dati.righe[i], nodo, percorso: focus.slice(0, i) })
+      const scelta = focus[i]
+      if (!scelta || !nodo.figli.has(scelta)) break
+      nodo = nodo.figli.get(scelta)
+    }
+    return livelli
+  }, [albero, dati, focus])
+
+  const pareto = livelliPareto.length ? paretoDi(livelliPareto[livelliPareto.length - 1].nodo) : []
+
+  const scegli = (indice, label) => setFocus(prec => (prec[indice] === label ? prec.slice(0, indice) : [...prec.slice(0, indice), label]))
 
   const rilascia = (zona, prima) => {
     const campo = trascinato
@@ -645,44 +649,51 @@ export default function WasteReworkPareto({ items = [], config, onApply, onConfi
             </aside>
           </div>
 
-          {dati && dati.righe.length > 0 && pareto.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-xs font-bold uppercase text-gray-600">Pareto per {nomeCampo(livelloPareto)}</span>
-                <nav aria-label="Livello del Pareto" className="flex flex-wrap items-center gap-1">
-                  <button type="button" onClick={() => setFocus([])} className="rounded px-1 font-medium text-primary hover:underline">Tutto</button>
-                  {focus.map((voce, indice) => (
-                    <span key={voce} className="flex items-center gap-1">
-                      <ChevronRight size={12} className="text-gray-400" />
-                      <button type="button" onClick={() => setFocus(focus.slice(0, indice + 1))} className="rounded px-1 font-medium text-primary hover:underline">{voce}</button>
-                    </span>
-                  ))}
-                </nav>
-                {focus.length < dati.righe.length - 1 && (
-                  <select
-                    value=""
-                    onChange={evento => { if (evento.target.value) setFocus([...focus, evento.target.value]) }}
-                    aria-label="Scendi di livello"
-                    className="rounded border px-2 py-1 text-xs"
-                  >
-                    <option value="">Scendi su {nomeCampo(livelloPareto)}...</option>
-                    {figliOrdinati(nodoFocus).map(nodo => <option key={nodo.label} value={nodo.label}>{nodo.label}</option>)}
-                  </select>
-                )}
-                <label className="ml-auto flex items-center gap-2 text-xs text-gray-600">
-                  Voci nel grafico
+          {livelliPareto.length > 0 && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-end">
+                <label className="flex items-center gap-2 text-xs text-gray-600">
+                  Voci nei grafici
                   <select value={top} onChange={evento => setTop(parseInt(evento.target.value, 10))} className="rounded border px-2 py-1 text-xs">
                     {[10, 15, 20, 30].map(n => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
               </div>
-              <ParetoChart
-                losses={pareto}
-                title="Pareto Scarto e Rework"
-                subtitle={`${[...focus, nomeCampo(livelloPareto)].join(' › ')} - kg`}
-                targetPercent={80}
-                unit="kg"
-              />
+              {livelliPareto.map(livello => {
+                const elementi = paretoDi(livello.nodo)
+                const ultimo = livello.indice >= dati.righe.length - 1
+                const prossimo = dati.righe[livello.indice + 1]
+                return (
+                  <div key={`${livello.indice}-${livello.percorso.join(SEP)}`} className="space-y-2">
+                    <ParetoChart
+                      losses={elementi}
+                      title={`Pareto per ${nomeCampo(livello.campo)}`}
+                      subtitle={livello.percorso.length ? `${livello.percorso.join(' › ')} - kg` : 'kg'}
+                      targetPercent={80}
+                      unit="kg"
+                    />
+                    {!ultimo && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-xs text-gray-500">Dettaglio {nomeCampo(prossimo)} per:</span>
+                        {elementi.filter(item => item.id !== '__altri').map(item => {
+                          const attivo = focus[livello.indice] === item.label
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              aria-pressed={attivo}
+                              onClick={() => scegli(livello.indice, item.label)}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${attivo ? 'border-primary bg-primary text-white' : 'bg-white text-gray-700 hover:border-primary hover:text-primary'}`}
+                            >
+                              {item.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
 
