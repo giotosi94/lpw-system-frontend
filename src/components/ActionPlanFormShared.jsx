@@ -4,7 +4,6 @@ import api from '../services/api'
 import { useAllConfigurations } from '../hooks/useConfigurations'
 import UserPicker from './UserPicker'
 import { useAuth } from '../context/AuthContext'
-
 // 5M hard-coded (Ishikawa) — non configurabile
 const QUINTA_M = [
   { value: 'Machine', label: 'Machine' },
@@ -13,7 +12,6 @@ const QUINTA_M = [
   { value: 'Materiale', label: 'Materiale' },
   { value: 'Misurazione', label: 'Misurazione' },
 ]
-
 export default function ActionPlanFormShared({ plan, onClose, onSaved, prefilledKaizen = null, prefilledParent = null, routeOptions = [], lockRouteSource = false, beforeSubmit = null }) {
 const { user } = useAuth()
 const [form, setForm] = useState({
@@ -40,18 +38,15 @@ const [form, setForm] = useState({
 })
   const [saving, setSaving] = useState(false)
   const { configs } = useAllConfigurations()
-
   const [reparti, setReparti] = useState([])
   useEffect(() => {
     api.get('/reparti/').then(res => setReparti(res.data || [])).catch(() => setReparti([]))
   }, [])
-
   const lineeDisponibili = useMemo(() => {
     if (!form.reparto) return []
     const rep = reparti.find(r => r.nome === form.reparto)
     return rep?.linee?.filter(l => l.attivo !== false) || []
   }, [form.reparto, reparti])
-
   const macchineDisponibili = useMemo(() => {
     if (!form.linea) return []
     const linea = lineeDisponibili.find(l => l.nome === form.linea)
@@ -68,32 +63,24 @@ const [form, setForm] = useState({
     walk(linea)
     return found
   }, [form.linea, lineeDisponibili])
-
   useEffect(() => {
   if (plan) return
-
   const stati = configs.stato_ap || []
-
   const statoAperto =
     stati.find(s => s.label?.toLowerCase() === 'aperto')?.label ||
     stati.find(s => s.label?.toLowerCase().includes('apert'))?.label ||
     'Aperto'
-
-
   setForm(f => ({
     ...f,
     stato: statoAperto,
   }))
 }, [configs.stato_ap, plan])
-
   function handleRepartoChange(nuovoReparto) {
     setForm(f => ({ ...f, reparto: nuovoReparto, linea: '', macchina: '' }))
   }
-
   function handleLineaChange(nuovaLinea) {
     setForm(f => ({ ...f, linea: nuovaLinea, macchina: '' }))
   }
-
   async function handleSubmit(e) {
     e.preventDefault()
     if (saving) return
@@ -105,8 +92,9 @@ const [form, setForm] = useState({
       alert('La scadenza è obbligatoria')
       return
     }
-    if (form.data_inizio && form.data_inizio > form.data_scadenza) {
-      alert('La data di inizio non può essere successiva alla scadenza')
+    const dataInizio = inizioBloccato ? new Date().toLocaleDateString('sv-SE') : form.data_inizio
+    if (dataInizio && dataInizio > form.data_scadenza) {
+      alert(inizioBloccato ? 'La scadenza non può essere precedente alla data di inizio (oggi)' : 'La data di inizio non può essere successiva alla scadenza')
       return
     }
     setSaving(true)
@@ -114,18 +102,16 @@ const [form, setForm] = useState({
       if (beforeSubmit) await beforeSubmit()
       const payload = {
         ...form,
-        data_inizio: form.data_inizio
-          ? new Date(form.data_inizio).toISOString()
+        data_inizio: dataInizio
+          ? new Date(dataInizio).toISOString()
           : '',
         data_scadenza: form.data_scadenza
           ? new Date(form.data_scadenza).toISOString()
           : null,
       }
-
       Object.keys(payload).forEach(k => {
         if (payload[k] === '') delete payload[k]
       })
-
       let res
       if (plan?._id) {
         res = await api.put(`/action-plans/${plan._id}`, payload)
@@ -135,7 +121,6 @@ const [form, setForm] = useState({
           ...(autoreNome ? { autore: autoreNome } : {}),
           ...(user?.id ? { autore_id: user.id } : {}),
         })
-
         if (prefilledKaizen?.kaizen_id && res.data?._id) {
           try {
             await api.post(`/action-plans/${res.data._id}/link-kaizen`, {
@@ -147,7 +132,6 @@ const [form, setForm] = useState({
           }
         }
       }
-
       onSaved(res.data)
     } catch (err) {
       console.error(err)
@@ -165,12 +149,11 @@ const [form, setForm] = useState({
       setSaving(false)
     }
   }
-
 const statiConfig = configs.stato_ap || []
   const categoriePerditaConfig = configs.categorie_perdita || []
   const isEditingPlan = Boolean(plan?._id)
+  const inizioBloccato = !plan
   const autoreNome = isEditingPlan ? plan?.autore || '' : user?.full_name || user?.username || ''
-
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
       <div
@@ -195,7 +178,6 @@ const statiConfig = configs.stato_ap || []
             <X size={20} />
           </button>
         </div>
-
         <form onSubmit={handleSubmit} className={isEditingPlan ? 'min-h-0 flex flex-1 flex-col' : 'p-6 space-y-4'}>
           <div className={isEditingPlan ? 'min-h-0 flex-1 overflow-y-auto p-6 space-y-4' : 'space-y-4'}>
           {form.parent_type === 'major_kaizen' && (routeOptions.length > 0 || form.route_source) && (
@@ -220,7 +202,6 @@ const statiConfig = configs.stato_ap || []
               className="w-full border rounded-lg px-3 py-2"
             />
           </Field>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Categoria">
               <DynamicSelect
@@ -244,7 +225,6 @@ const statiConfig = configs.stato_ap || []
               </select>
             </Field>
           </div>
-
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Autore">
               <input
@@ -254,7 +234,6 @@ const statiConfig = configs.stato_ap || []
                 className="w-full rounded-lg border px-3 py-2.5 bg-gray-50 text-gray-700"
               />
             </Field>
-
             <Field label="Responsabile">
               <UserPicker
                 value={
@@ -278,7 +257,6 @@ const statiConfig = configs.stato_ap || []
               />
             </Field>
           </div>
-
           <Field label="Partecipanti">
             <UserPicker
               value={form.partecipanti}
@@ -294,7 +272,6 @@ const statiConfig = configs.stato_ap || []
               placeholder="Cerca per nome o email…"
             />
           </Field>
-
           {/* Reparto → Linea → Macchina */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label={isEditingPlan ? 'Reparto' : 'Reparto *'}>
@@ -353,27 +330,30 @@ const statiConfig = configs.stato_ap || []
               </select>
             </Field>
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <Field label="Inizio">
               <input
+                aria-label="Inizio"
                 type="date"
                 value={form.data_inizio}
                 onChange={(e) => setForm({ ...form, data_inizio: e.target.value })}
-                className="w-full border rounded-lg px-3 py-2"
+                readOnly={inizioBloccato}
+                tabIndex={inizioBloccato ? -1 : undefined}
+                title={inizioBloccato ? 'Data di creazione: non modificabile' : undefined}
+                className={inizioBloccato ? 'w-full rounded-lg border px-3 py-2 bg-gray-50 text-gray-700 pointer-events-none' : 'w-full border rounded-lg px-3 py-2'}
               />
             </Field>
             <Field label="Scadenza *">
               <input
                 required
                 type="date"
+                min={inizioBloccato ? form.data_inizio : undefined}
                 value={form.data_scadenza}
                 onChange={(e) => setForm({ ...form, data_scadenza: e.target.value })}
                 className="w-full border rounded-lg px-3 py-2"
               />
             </Field>
           </div>
-
           </div>
           <div className={isEditingPlan ? 'flex shrink-0 justify-end gap-2 border-t bg-white px-6 py-3' : 'flex justify-end gap-2 pt-3 border-t'}>
             <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg">
@@ -392,7 +372,6 @@ const statiConfig = configs.stato_ap || []
     </div>
   )
 }
-
 // ──────────────────────────────────────────────────────────
 // Helper components
 // ──────────────────────────────────────────────────────────
@@ -404,7 +383,6 @@ function Field({ label, children }) {
     </div>
   )
 }
-
 function DynamicSelect({ value, onChange, options, placeholder, emptyHint }) {
   return (
     <select
