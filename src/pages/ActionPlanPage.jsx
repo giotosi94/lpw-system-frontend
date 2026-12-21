@@ -251,7 +251,6 @@ export default function ActionPlanPage() {
               { value: 'segnalazione', label: 'Segnalazione' },
               { value: 'dashboard', label: 'Meeting' },
               { value: 'kaizen', label: 'Kaizen' },
-              { value: 'major_kaizen', label: 'Major' },
               { value: 'pillar', label: 'Pillar' },
             ]}
             filters={filters}

@@ -57,12 +57,11 @@ function perditeDiCategoria(perdite, categorie, categoriaLabel) {
   return perdite.filter(item => item.parent_id === categoria._id)
 }
 
-const LIVELLI = ['Quick', 'Standard', 'Major', 'Progetto']
+const LIVELLI = ['Quick', 'Standard', 'Progetto']
 
 const livelloConfig = {
   Quick: { Icon: Zap, color: '#10b981', label: 'Quick Kaizen', desc: 'Risoluzione rapida' },
   Standard: { Icon: BarChart3, color: '#3b82f6', label: 'Standard/Major Kaizen', desc: 'Progetto strutturato' },
-  Major: { Icon: Trophy, color: '#8b5cf6', label: 'Major Kaizen', desc: 'Iniziativa Pillar' },
   Progetto: { Icon: Target, color: '#0f766e', label: 'Progetto', desc: 'Più Kaizen collegati' },
 }
 
@@ -71,7 +70,6 @@ function getLivelloFromKaizen(kaizen) {
   if (kaizen.livello && LIVELLI.includes(kaizen.livello)) return kaizen.livello
   if (kaizen.tipo?.includes('Quick')) return 'Quick'
   if (kaizen.tipo?.includes('Standard')) return 'Standard'
-  if (kaizen.tipo?.includes('Major')) return 'Major'
   if (kaizen.tipo?.includes('Progetto')) return 'Progetto'
   return 'Quick'
 }
@@ -106,11 +104,6 @@ function buildTabsForLivello(livello, isAdmin) {
     { id: 'audit', label: 'Team Audit' },
   ]
 
-  if (livello === 'Major') {
-    projectTabs.push(
-      { id: 'costbenefit', label: 'Cost & Benefit' }
-    )
-  }
 
   projectTabs.push(
     { id: 'lavagna', label: 'Lavagna & Allegati' },
@@ -589,41 +582,6 @@ const [reparti, setReparti] = useState([])
           >
             <RotateCcw size={16} /> Riapri
           </button>
-        </div>
-      )}
-
-      {/* Banner Pillar per Major Kaizen */}
-      {livelloAttuale === 'Major' && kaizen.pillar_id && (
-        <div className="bg-purple-50 border-l-4 border-purple-400 rounded-r-lg p-3 mb-4 text-sm flex items-center gap-3">
-          <Building2 size={24} className="text-purple-600 flex-shrink-0" />
-          <div className="flex-1">
-            <div className="font-semibold text-purple-900">
-              Questo Major Kaizen fa parte del Pillar <strong>{kaizen.pillar_sigla}</strong>
-              {kaizen.pillar_label && ` — ${kaizen.pillar_label}`}
-            </div>
-            <div className="text-xs text-purple-700">
-              Per gestire i 5 Step KPI Management e il Master Plan annuale, vai al Pillar.
-            </div>
-          </div>
-          <Link
-            to={`/pillars/${kaizen.pillar_id}`}
-            className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 flex items-center gap-2 shadow-sm"
-          >
-            Apri Pillar
-          </Link>
-        </div>
-      )}
-      {livelloAttuale === 'Major' && !kaizen.pillar_id && (
-        <div className="bg-yellow-50 border-l-4 border-yellow-400 rounded-r-lg p-3 mb-4 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={20} className="text-yellow-600 flex-shrink-0" />
-            <div className="flex-1">
-              <strong>Questo Major Kaizen non è collegato a nessun Pillar</strong>
-              <div className="text-xs text-yellow-700 mt-0.5">
-                Vai su <strong>Kaizen &gt; Modifica</strong> per assegnarlo a un Pillar e gestire i 5 Step KPI.
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -1116,18 +1074,6 @@ locked={isLocked}
         </div>
       )}
 
-      {activeTab === 'costbenefit' && (
-        <PlaceholderTab title="Cost & Benefit" subtitle="Business case e calcolo ROI automatico"
-          features={[
-            'Calcolo costo totale (investimento + manodopera + materiali)',
-            'Saving annuo stimato vs reale',
-            'ROI e Payback period automatici',
-            'Grafico proiezione 5 anni',
-            'VAN (Valore Attuale Netto)',
-            'Confronto stimato vs reale post-progetto',
-            'Import template Excel Lindt',
-          ]} phase="Futura" />
-      )}
 
       {activeTab === 'audit' && (
         <TeamAuditTab kaizen={kaizen} setKaizen={setKaizen} />

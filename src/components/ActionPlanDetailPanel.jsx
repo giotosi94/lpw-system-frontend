@@ -534,8 +534,6 @@ export default function ActionPlanDetailPanel({
     : parentLabel || ({
         pillar: 'Pillar',
         kaizen: 'Kaizen',
-        major_kaizen: 'Major',
-        'major-kaizen': 'Major',
         segnalazione: 'Segnalazione',
       })[detail.parent_type]
 

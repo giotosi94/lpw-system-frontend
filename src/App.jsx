@@ -38,7 +38,6 @@ export default function App() {
           <Route path="kaizen" element={<KaizenListPage />} />
           <Route path="kaizen/archivio" element={<KaizenArchivioPage />} />
           <Route path="kaizen/:id" element={<KaizenDetailPage />} />
-          <Route path="major-kaizen/:id" element={<Navigate to="/kaizen" replace />} />
           <Route path="action-plan" element={<ActionPlanPage />} />
           <Route path="dashboard" element={<DashboardListPage />} />
           <Route path="dashboard/:id" element={<DashboardDetailPage />} />

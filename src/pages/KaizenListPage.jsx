@@ -18,7 +18,6 @@ const TIPOLOGIE_KAIZEN = [
 const INITIAL_KAIZEN = {
   titolo: '',
   tipo: 'Quick',
-  route_id: '',
   reparto: '',
   linea: '',
   macchina: '',
@@ -428,8 +427,6 @@ export default function KaizenListPage() {
   const tableWrapRef = useRef(null)
   const [sort, setSort] = useState(readStoredSort)
   const [dashboards, setDashboards] = useState([])
-  const [routes, setRoutes] = useState([])
-  const [routeError, setRouteError] = useState('')
   const { configs } = useAllConfigurations()
   const perditeKaizen = usePerditeKaizen()
   const { pillars } = usePillars()
@@ -466,17 +463,6 @@ export default function KaizenListPage() {
     api.get('/dashboards/').then(res => setDashboards(res.data || [])).catch(() => setDashboards([]))
   }, [])
 
-  const loadRoutes = async () => {
-    try {
-      const res = await api.get('/route-catalog/?stato=pubblicata')
-      setRoutes(res.data || [])
-      setRouteError('')
-      return res.data || []
-    } catch (error) {
-      setRouteError('Impossibile caricare le Route. Riprova.')
-      return null
-    }
-  }
 
   const lineeFormDisponibili = useMemo(() => {
     if (!newKaizen.reparto) return []
@@ -555,44 +541,13 @@ export default function KaizenListPage() {
   useEffect(() => { loadKaizens() }, [])
 
   const loadKaizens = async () => {
-    const [kaizensResult] = await Promise.allSettled([
-      api.get('/kaizens/'),
-    ])
-    const majorsResult = { status: 'fulfilled', value: { data: [] } }
-    const kaizensClassici =
-      kaizensResult.status === 'fulfilled'
-        ? (kaizensResult.value.data || []).map(item => ({
-            ...item,
-            entity_type: 'kaizen',
-          }))
-        : []
-    const majorKaizens =
-      majorsResult.status === 'fulfilled'
-        ? (majorsResult.value.data || []).map(item => ({
-            ...item,
-            entity_type: 'major_kaizen',
-            livello: 'Major',
-            tipo: 'Major Kaizen',
-            data_apertura: item.data_inizio || item.created_at,
-            creatore_nome:
-              item.creatore_nome ||
-              item.ruoli_progetto?.project_leader?.nome ||
-              item.ruoli_progetto?.sponsor?.nome ||
-              '',
-          }))
-        : []
-    if (kaizensResult.status === 'rejected') {
-      console.error('Errore caricamento Quick e Standard:', kaizensResult.reason)
+    try {
+      const res = await api.get('/kaizens/')
+      setKaizens((res.data || []).map(item => ({ ...item, entity_type: 'kaizen' })))
+    } catch (err) {
+      console.error('Errore caricamento Kaizen:', err)
+      setKaizens([])
     }
-    if (majorsResult.status === 'rejected') {
-      console.error('Errore caricamento Major:', majorsResult.reason)
-    }
-    const tuttiKaizen = [...kaizensClassici, ...majorKaizens].sort((a, b) => {
-      const dataA = new Date(a.created_at || a.data_apertura || 0).getTime()
-      const dataB = new Date(b.created_at || b.data_apertura || 0).getTime()
-      return dataB - dataA
-    })
-    setKaizens(tuttiKaizen)
   }
 
   const toggleSelect = (id) => {
@@ -613,17 +568,6 @@ export default function KaizenListPage() {
 
   const archiviaSelezionati = async () => {
     if (selected.size === 0) return
-    const contieneMajor = kaizens.some(
-      item =>
-        selected.has(item._id) &&
-        item.entity_type === 'major_kaizen'
-    )
-    if (contieneMajor) {
-      alert(
-        'I Major Kaizen non possono ancora essere archiviati. Seleziona soltanto Quick e Standard oppure usa Elimina.'
-      )
-      return
-    }
     if (!confirm(`Archiviare ${selected.size} kaizen?\n\nNon verranno eliminati: restano salvati e li ritrovi nella vista "Archiviati".`)) return
     try {
       await Promise.all([...selected].map(id => api.put(`/kaizens/${id}`, { archiviato: true })))
@@ -647,40 +591,10 @@ export default function KaizenListPage() {
 
   const eliminaSelezionati = async () => {
     if (selected.size === 0) return
-    const elementiSelezionati = kaizens.filter(item =>
-      selected.has(item._id)
-    )
-    const majorSelezionati = elementiSelezionati.filter(
-      item => item.entity_type === 'major_kaizen'
-    ).length
-    const kaizenClassiciSelezionati =
-      elementiSelezionati.length - majorSelezionati
-    const dettaglio = [
-      kaizenClassiciSelezionati > 0
-        ? `${kaizenClassiciSelezionati} Quick/Standard`
-        : null,
-      majorSelezionati > 0
-        ? `${majorSelezionati} Major`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(' e ')
-    if (
-      !confirm(
-        `ELIMINARE ${dettaglio}?\n\nQuesta azione non può essere annullata dalla Kaizen List.`
-      )
-    ) {
-      return
-    }
+    const elementiSelezionati = kaizens.filter(item => selected.has(item._id))
+    if (!confirm(`ELIMINARE ${elementiSelezionati.length} kaizen?\n\nQuesta azione non può essere annullata dalla Kaizen List.`)) return
     try {
-      await Promise.all(
-        elementiSelezionati.map(item => {
-          if (item.entity_type === 'major_kaizen') {
-            return api.delete(`/major-kaizen/${item._id}`)
-          }
-          return api.delete(`/kaizens/${item._id}`)
-        })
-      )
+      await Promise.all(elementiSelezionati.map(item => api.delete(`/kaizens/${item._id}`)))
       setSelected(new Set())
       await loadKaizens()
     } catch (err) {
@@ -696,49 +610,6 @@ export default function KaizenListPage() {
     if (!newKaizen.titolo.trim()) return alert('Inserisci un titolo')
     if (!newKaizen.tipo) return alert('Seleziona una tipologia Kaizen')
     if (!tipoVisibile(newKaizen.tipo)) return alert('Tipologia Kaizen non abilitata per il tuo ruolo')
-    if (newKaizen.tipo === 'Major') {
-      if (!newKaizen.route_id) return alert('Seleziona una tipologia di progetto (Route)')
-      const selectedPillar = pillars.find(
-        pillar => pillar._id === newKaizen.pillar_id
-      )
-      try {
-        const payloadMajor = {
-          titolo: newKaizen.titolo,
-          route_id: newKaizen.route_id,
-          creatore_id: user?.id || null,
-          creatore_nome:
-            user?.full_name ||
-            user?.username ||
-            'Default User',
-          reparto: newKaizen.reparto || null,
-          linea: newKaizen.linea || null,
-          macchina: newKaizen.macchina || null,
-          pillar_id: selectedPillar?._id || null,
-          pillar_sigla: selectedPillar?.sigla || null,
-          pillar_label:
-            selectedPillar?.label ||
-            selectedPillar?.nome ||
-            selectedPillar?.titolo ||
-            null,
-          dashboard_id: newKaizen.dashboard_id || null,
-          dashboard_nome: newKaizen.dashboard_nome || null,
-          project_leader: newKaizen.team_leader_id ? { id: newKaizen.team_leader_id, nome: newKaizen.team_leader_nome } : null,
-          team_members: (newKaizen.team_members_data || []).map(member => ({ id: member.id, nome: member.name })),
-        }
-        const resMajor = await api.post('/major-kaizen/', payloadMajor)
-        setShowModal(false)
-        setNewKaizen(INITIAL_KAIZEN)
-        if (resMajor.data?._id) {
-          navigate(`/major-kaizen/${resMajor.data._id}`)
-        } else {
-          loadKaizens()
-        }
-      } catch (err) {
-        console.error(err)
-        alert('Errore creazione Major: ' + (err.response?.data?.detail || err.message))
-      }
-      return
-    }
     try {
       const { team_members_data, ...formClean } = newKaizen
       let team_leader_id = newKaizen.team_leader_id
@@ -821,20 +692,12 @@ export default function KaizenListPage() {
 
   const filtered = useMemo(() => {
     return kaizens.filter(k => {
-      const tipoConsentito =
-        k.entity_type === 'major_kaizen'
-          ? 'Major'
-          : k.livello ||
-            (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
+      const tipoConsentito = k.livello || (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
       if (!canViewKaizenType(tipoConsentito)) return false
       const matchSearch = !filters.search ||
         k.titolo?.toLowerCase().includes(filters.search.toLowerCase()) ||
         k.numero?.toLowerCase().includes(filters.search.toLowerCase())
-      const tipoNormalizzato =
-        k.entity_type === 'major_kaizen'
-          ? 'Major'
-          : k.livello ||
-            (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
+      const tipoNormalizzato = k.livello || (k.tipo?.includes('Standard') ? 'Standard' : 'Quick')
       const matchTipo = filters.tipo.length === 0 || filters.tipo.includes(tipoNormalizzato)
       const matchAnno = filters.anno.length === 0 || filters.anno.includes(annoCreazione(k))
       const matchStato = filters.stato.length === 0 || filters.stato.includes(k.stato)
@@ -1048,11 +911,7 @@ export default function KaizenListPage() {
                   </td>
                   <td className="px-3 py-4 overflow-hidden">
                     <Link
-                      to={
-                        k.entity_type === 'major_kaizen'
-                          ? `/major-kaizen/${k._id}`
-                          : `/kaizen/${k._id}`
-                      }
+                      to={`/kaizen/${k._id}`}
                       title={k.numero}
                       className="block truncate text-primary font-mono hover:underline"
                     >
@@ -1117,7 +976,7 @@ export default function KaizenListPage() {
                 </label>
                 <select
                   value={newKaizen.tipo}
-                  onChange={(e) => setNewKaizen({ ...newKaizen, tipo: e.target.value, route_id: '' })}
+                  onChange={(e) => setNewKaizen({ ...newKaizen, tipo: e.target.value })}
                   className="w-full border rounded-lg px-3 py-2"
                 >
                   {tipologieConsentite.map(t => (
@@ -1129,33 +988,6 @@ export default function KaizenListPage() {
                 </p>
               </div>
 
-              {newKaizen.tipo === 'Major' && routeError && (
-                <p className="text-sm text-red-700" role="alert">{routeError}</p>
-              )}
-              {newKaizen.tipo === 'Major' && (
-                <div>
-                  <label className="block text-sm font-medium mb-1">
-                    Tipologia di progetto (Route) <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={newKaizen.route_id}
-                    onChange={(e) => setNewKaizen({ ...newKaizen, route_id: e.target.value })}
-                    className="w-full border rounded-lg px-3 py-2"
-                  >
-                    <option value="">Seleziona una Route</option>
-                    {routes.map(r => (
-                      <option key={r._id} value={r._id}>
-                        {r.nome.split('|').pop().trim()}
-                      </option>
-                    ))}
-                  </select>
-                  {routes.length === 0 && (
-                    <div className="text-xs text-orange-600 mt-1">
-                      Nessuna Route pubblicata disponibile.
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <div>

@@ -5,22 +5,19 @@ import { useAuth } from './AuthContext'
 const KAIZEN_TYPE_KEYS = {
   Quick: 'kaizen_quick',
   Standard: 'kaizen_standard',
-  Major: 'kaizen_major',
   Progetto: 'kaizen_progetto',
 }
 
-const HIDDEN_KEYS = new Set(['kaizen_major'])
+const HIDDEN_KEYS = new Set()
 
 const PARENT_KEYS = {
   kaizen_quick: 'kaizen',
   kaizen_standard: 'kaizen',
-  kaizen_major: 'kaizen',
   kaizen_progetto: 'kaizen',
 }
 
 const PAGE_ROUTES = [
   { key: 'kaizen', prefix: '/kaizen' },
-  { key: 'kaizen_major', prefix: '/major-kaizen' },
   { key: 'action_plan', prefix: '/action-plan' },
   { key: 'meetings', prefix: '/dashboard' },
   { key: 'pillars', prefix: '/pillars' },

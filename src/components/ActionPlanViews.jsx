@@ -77,7 +77,7 @@ function CollegatoBadge({ ap }) {
       </Link>
     )
   }
-  const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : Reflect.get(paths, origin)
+  const path = Reflect.get(paths, origin)
   const originLabel = Reflect.get(labels, origin)
   const content = text
     ? <span className="inline-block max-w-full truncate align-bottom bg-stone-100 text-stone-700 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
