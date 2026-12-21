@@ -46,19 +46,42 @@ function deadlineText(ap, states = [], today = new Date()) {
   }
 }
 
+const STEERING_PATH = '/pillars?tab=steering&sezione=riunioni&riunione='
+
+function steeringOrigin(ap) {
+  const origine = ap.origine
+  return origine && origine.tipo === 'steering' && origine.id ? origine : null
+}
+
+function steeringText(origine) {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(origine.data || ''))
+  return date ? `Steering ${date[3]}/${date[2]}/${date[1]}` : 'Steering'
+}
+
 function collegatoInfo(ap) {
   const origin = getActionPlanOrigin(ap)
   const label = String(ap.parent_label || '').trim()
   const codeMatch = label.match(/\b[A-Z][A-Z0-9]*-\d+\b/i)
   const code = ap.parent_numero || ap.parent_code || (codeMatch ? codeMatch.at(0) : '') || (label && !/\s/.test(label) ? label : '')
   const text = origin === 'dashboard' ? (label || code) : code
+  const steering = steeringOrigin(ap)
+  if (steering && (origin === 'pillar' || origin === 'manuale')) {
+    return { origin: 'steering', label: steering.label || 'Steering', text: steeringText(steering), steering }
+  }
   return { origin, label, text }
 }
 
 function CollegatoBadge({ ap }) {
   const labels = { kaizen: 'Kaizen', dashboard: 'Meeting', pillar: 'Pilastro', segnalazione: 'Segnalazione', manuale: 'Non collegato', other: 'Altro' }
   const paths = { kaizen: '/kaizen/', dashboard: '/dashboard/', pillar: '/pillars/', segnalazione: '/segnalazioni?open=' }
-  const { origin, label, text } = collegatoInfo(ap)
+  const { origin, label, text, steering } = collegatoInfo(ap)
+  if (steering) {
+    return (
+      <Link to={`${STEERING_PATH}${encodeURIComponent(steering.id)}`} title={label} aria-label={`Apri la riunione ${label}`} onClick={event => event.stopPropagation()} className="hover:underline">
+        <span className="inline-block max-w-full truncate align-bottom bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-xs whitespace-nowrap">{text}</span>
+      </Link>
+    )
+  }
   const path = ['major_kaizen', 'major-kaizen'].includes(ap.parent_type) ? '/major-kaizen/' : Reflect.get(paths, origin)
   const originLabel = Reflect.get(labels, origin)
   const content = text
