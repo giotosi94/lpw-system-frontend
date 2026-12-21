@@ -1,66 +1,173 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Target } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowLeft, ChevronDown, ChevronUp, Edit2, Plus, Settings, Trash2, Upload } from 'lucide-react'
 import api from '../services/api'
-
-const YEAR = 2026
-const latestValue = kpi => (kpi.values || []).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null
-const status = kpi => {
-  const latest = latestValue(kpi)
-  if (!latest) return { label: 'Non rilevato', cls: 'bg-gray-100 text-gray-600' }
-  const ok = kpi.direction === 'lower' ? latest.value <= kpi.target : latest.value >= kpi.target
-  return ok ? { label: 'In target', cls: 'bg-green-100 text-green-700' } : { label: 'Fuori target', cls: 'bg-red-100 text-red-700' }
-}
+import { errorText } from '../components/pillar/KpiUi'
+import HoshinGrid from '../components/hoshin/HoshinGrid'
+import HoshinImport from '../components/hoshin/HoshinImport'
+import { ImpostazioniModal, RigaEditor } from '../components/hoshin/HoshinEditor'
 
 export default function HoshinPage() {
   const navigate = useNavigate()
-  const [items, setItems] = useState([])
+  const [data, setData] = useState(null)
   const [pillars, setPillars] = useState([])
   const [loading, setLoading] = useState(true)
-  const [seeding, setSeeding] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
+  const [editMode, setEditMode] = useState(false)
+  const [editor, setEditor] = useState(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showImport, setShowImport] = useState(false)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
+    setError('')
     try {
-      const [h, p] = await Promise.all([api.get(`/pillars/hoshin?year=${YEAR}`), api.get('/pillars/?attivo=true')])
-      setItems(h.data || [])
-      setPillars(p.data || [])
-    } finally { setLoading(false) }
-  }
-  useEffect(() => { load() }, [])
-  const groups = useMemo(() => Object.entries(items.reduce((acc, item) => {
-    ;(acc[item.kmi] ||= []).push(item); return acc
-  }, {})), [items])
-  const pillarBySigla = sigla => pillars.find(p => String(p.sigla || '').toUpperCase() === String(sigla || '').toUpperCase())
-  const seed = async () => {
-    setSeeding(true)
-    try { await api.post('/pillars/hoshin/seed-pilot'); await load() }
-    catch (err) { alert(err.response?.data?.detail || err.message) }
-    finally { setSeeding(false) }
+      const [hoshin, attivi] = await Promise.all([api.get('/pillars/hoshin'), api.get('/pillars/?attivo=true')])
+      setData(hoshin.data)
+      setPillars(attivi.data || [])
+    } catch (err) {
+      setError(errorText(err, 'Impossibile caricare l’Hoshin Kanri.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  function avvisa(testo) {
+    setNotice('')
+    setMessage(testo)
   }
 
-  return <div className="mx-auto max-w-6xl space-y-4">
-    <button type="button" onClick={() => navigate('/pillars')} className="flex items-center gap-1 text-sm text-gray-600 hover:text-primary"><ArrowLeft size={16}/> Pillars</button>
-    <header className="rounded-xl bg-primary px-5 py-4 text-white">
-      <div className="text-xs text-white/70">Induno · {YEAR}</div>
-      <h1 className="text-2xl font-bold">Hoshin Kanri</h1>
-      <p className="mt-1 text-sm text-white/80">KMI → KPI → Pillar. Pilota con inserimento manuale dei valori.</p>
-    </header>
-    {loading ? <div className="rounded-xl bg-white p-10 text-center text-gray-400">Caricamento...</div> : items.length === 0 ? (
-      <div className="rounded-xl border bg-white p-8 text-center">
-        <Target className="mx-auto mb-2 text-primary" size={30}/><h2 className="font-semibold">Pilota non inizializzato</h2>
-        <p className="mb-4 text-sm text-gray-500">Crea i due KPI E2E di OTIF Domestic per provare il flusso.</p>
-        <button type="button" disabled={seeding} onClick={seed} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">{seeding ? 'Creazione...' : 'Inizializza pilota E2E'}</button>
+  async function saveRow(payload) {
+    try {
+      if (editor.row) await api.put(`/pillars/hoshin/righe/${editor.row._id}`, payload)
+      else await api.post('/pillars/hoshin/righe', { ...payload, dopo_id: editor.dopo ? editor.dopo._id : null })
+    } catch (err) {
+      throw new Error(errorText(err, 'Salvataggio non riuscito. Riprova.'))
+    }
+    setEditor(null)
+    setMessage('')
+    setNotice('')
+    await load()
+  }
+
+  async function saveConfig(values) {
+    try {
+      await api.put('/pillars/hoshin/config', values)
+    } catch (err) {
+      throw new Error(errorText(err, 'Salvataggio non riuscito. Riprova.'))
+    }
+    setShowSettings(false)
+    await load()
+  }
+
+  async function removeRow(row) {
+    if (!window.confirm(`Eliminare la riga “${row.kpi}”?`)) return
+    try {
+      await api.delete(`/pillars/hoshin/righe/${row._id}`)
+      setMessage('')
+      await load()
+    } catch (err) {
+      avvisa(errorText(err, 'Eliminazione non riuscita.'))
+    }
+  }
+
+  async function moveRow(index, delta) {
+    const list = data.righe
+    const target = index + delta
+    if (target < 0 || target >= list.length) return
+    const next = [...list]
+    const moved = next[index]
+    next[index] = next[target]
+    next[target] = moved
+    setData({ ...data, righe: next })
+    try {
+      await api.post('/pillars/hoshin/righe/riordina', { ids: next.map(item => item._id) })
+      setMessage('')
+    } catch (err) {
+      avvisa(errorText(err, 'Riordino non riuscito.'))
+      await load()
+    }
+  }
+
+  async function importDone(text) {
+    setShowImport(false)
+    setMessage('')
+    setNotice(text)
+    await load()
+  }
+
+  const indietro = (
+    <button type="button" onClick={() => navigate('/pillars')} className="flex items-center gap-1 text-sm text-gray-600 hover:text-primary">
+      <ArrowLeft size={16} /> Pillars
+    </button>
+  )
+
+  if (loading && !data) return <div className="space-y-4">{indietro}<div className="lpw-card p-12 text-center text-gray-400">Caricamento Hoshin Kanri...</div></div>
+  if (error && !data) {
+    return (
+      <div className="space-y-4">
+        {indietro}
+        <div role="alert" className="lpw-card p-8 text-center space-y-3">
+          <p className="text-sm text-red-700">{error}</p>
+          <button type="button" onClick={load} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Riprova</button>
+        </div>
       </div>
-    ) : groups.map(([kmi, kpis]) => <section key={kmi} className="overflow-hidden rounded-xl border bg-white">
-      <div className="border-b bg-gray-50 px-4 py-3"><div className="text-xs uppercase text-gray-500">KMI Operations</div><h2 className="font-semibold">{kmi}</h2></div>
-      <div className="divide-y">{kpis.map(kpi => { const latest=latestValue(kpi), st=status(kpi), pillar=pillarBySigla(kpi.pillar_sigla); return <Link key={kpi._id} to={pillar ? `/pillars/${pillar._id}?tab=hoshin&kpi=${kpi._id}` : '#'} className="grid gap-2 px-4 py-3 hover:bg-gray-50 sm:grid-cols-[1.4fr_.5fr_.6fr_.6fr_.6fr] sm:items-center">
-        <div><div className="font-medium text-gray-900">{kpi.name}</div><div className="text-xs text-gray-500">Owner: {kpi.owner || '—'}</div></div>
-        <div className="text-sm font-semibold text-primary">{kpi.pillar_sigla}</div>
-        <div className="text-sm"><span className="text-gray-500">Ultimo </span>{latest ? `${latest.value} ${kpi.unit}` : '—'}</div>
-        <div className="text-sm"><span className="text-gray-500">Target </span>{kpi.target} {kpi.unit}</div>
-        <div><span className={`rounded-full px-2 py-1 text-xs font-medium ${st.cls}`}>{st.label}</span></div>
-      </Link>})}</div>
-    </section>)}
-  </div>
+    )
+  }
+
+  const righe = data.righe
+  const config = data.config
+
+  return (
+    <div className="space-y-4">
+      {indietro}
+      <div className="lpw-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="lpw-section-title flex-1">Hoshin Kanri</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {editMode && (
+              <button type="button" onClick={() => setEditor({ row: null })} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm text-white hover:bg-primary-light">
+                <Plus size={15} /> Aggiungi riga
+              </button>
+            )}
+            <button type="button" onClick={() => setShowImport(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+              <Upload size={15} /> Importa da Excel
+            </button>
+            <button type="button" onClick={() => setShowSettings(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-warm-border bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+              <Settings size={15} /> Impostazioni
+            </button>
+            <button type="button" onClick={() => setEditMode(value => !value)} aria-pressed={editMode} className={`rounded-lg border px-3 py-1.5 text-sm ${editMode ? 'border-primary bg-primary text-white' : 'border-warm-border bg-white text-gray-700 hover:bg-gray-50'}`}>
+              {editMode ? 'Fine modifica' : 'Modifica'}
+            </button>
+          </div>
+        </div>
+        {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
+        {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
+        <HoshinGrid
+          righe={righe}
+          config={config}
+          pillars={pillars}
+          linkPilastri={!editMode}
+          ariaLabel="Hoshin Kanri"
+          emptyText={editMode ? 'Nessuna riga: premi “Aggiungi riga”.' : 'Nessuna riga. Premi “Importa da Excel” oppure “Modifica” per inserire la prima.'}
+          renderActions={editMode ? (row, index) => (
+            <>
+              <button type="button" onClick={() => moveRow(index, -1)} disabled={index === 0} aria-label={`Sposta su ${row.kpi}`} title="Sposta su"><ChevronUp size={15} /></button>
+              <button type="button" onClick={() => moveRow(index, 1)} disabled={index === righe.length - 1} aria-label={`Sposta giù ${row.kpi}`} title="Sposta giù"><ChevronDown size={15} /></button>
+              <button type="button" onClick={() => setEditor({ row: null, dopo: row })} aria-label={`Aggiungi una riga sotto ${row.kpi}`} title="Aggiungi una riga sotto"><Plus size={15} /></button>
+              <button type="button" onClick={() => setEditor({ row })} aria-label={`Modifica ${row.kpi}`} title="Modifica"><Edit2 size={15} /></button>
+              <button type="button" onClick={() => removeRow(row)} className="hk-del" aria-label={`Elimina ${row.kpi}`} title="Elimina"><Trash2 size={15} /></button>
+            </>
+          ) : undefined}
+        />
+      </div>
+      {editor && <RigaEditor row={editor.row} prefill={editor.dopo} config={config} righe={righe} pillars={pillars} onClose={() => setEditor(null)} onSave={saveRow} />}
+      {showSettings && <ImpostazioniModal config={config} righe={righe} onClose={() => setShowSettings(false)} onSave={saveConfig} />}
+      {showImport && <HoshinImport righeAttuali={righe.length} pillars={pillars} onClose={() => setShowImport(false)} onDone={importDone} />}
+    </div>
+  )
 }
