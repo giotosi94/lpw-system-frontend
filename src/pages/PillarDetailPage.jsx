@@ -6,7 +6,7 @@ import { useAllConfigurations } from '../hooks/useConfigurations'
 import { ArrowLeft, User, Calendar, Users, Edit2, Plus, Trash2, ClipboardList, Link2, AlertCircle, CheckSquare, Bug, TrendingUp, Shield, Wrench, X, ChevronDown } from 'lucide-react'
 import ActionPlanFormShared from '../components/ActionPlanFormShared'
 import ActionPlanDetailPanel from '../components/ActionPlanDetailPanel'
-import ActionPlanViews from '../components/ActionPlanViews'
+import ActionPlanViews, { getActionPlanOrigin } from '../components/ActionPlanViews'
 import { ActionPlanStateChoices, normalizeActionPlanStates } from '../components/widgets/ActionPlanWidget'
 import PresenzeWidget from '../components/widgets/PresenzeWidget'
 import ParetoChart from '../components/pillar/ParetoChart'
@@ -137,7 +137,8 @@ function readPillarStates(key) {
   }
 }
 
-function ActionPlanTab({ actionPlans, pillar, color, onReload }) {
+function ActionPlanTab({ actionPlans: allActionPlans, pillar, color, onReload }) {
+  const actionPlans = allActionPlans.filter(ap => getActionPlanOrigin(ap) !== 'kaizen')
   const [showForm, setShowForm] = useState(false)
   const [editingAP, setEditingAP] = useState(null)
   const [selectedAP, setSelectedAP] = useState(null)
