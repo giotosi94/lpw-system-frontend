@@ -109,7 +109,6 @@ export function aggregaLocale(records, righe, filtri = {}, vuoto = '(vuoto)') {
   let totale = 0
   records.forEach(record => {
     const kg = Number(record.kg) || 0
-    if (kg <= 0) return
     if (!attivi.every(([campo, voci]) => voci.includes(etichetta(record[campo])))) return
     const k = righe.map(campo => etichetta(record[campo]))
     const chiave = k.join(SEP)
@@ -118,17 +117,16 @@ export function aggregaLocale(records, righe, filtri = {}, vuoto = '(vuoto)') {
     somme.set(chiave, voce)
     totale += kg
   })
-  return { righe, dati: [...somme.values()], totale_kg: Math.round(totale * 10) / 10 }
+  return { righe, dati: [...somme.values()].filter(voce => voce.kg > 0), totale_kg: Math.round(totale * 10) / 10 }
 }
 
 export function valoriDistinti(records, campo, vuoto = '(vuoto)') {
   const somme = new Map()
   records.forEach(record => {
     const kg = Number(record.kg) || 0
-    if (kg <= 0) return
     const valore = record[campo]
     const etichetta = valore === null || valore === undefined || String(valore).trim() === '' ? vuoto : String(valore)
     somme.set(etichetta, (somme.get(etichetta) || 0) + kg)
   })
-  return [...somme.entries()].sort((a, b) => b[1] - a[1]).map(([valore]) => valore)
+  return [...somme.entries()].filter(([, kg]) => kg > 0).sort((x, y) => y[1] - x[1]).map(([valore]) => valore)
 }
