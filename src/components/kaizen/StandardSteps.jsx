@@ -5,6 +5,7 @@ import ParetoChart from '../pillar/ParetoChart'
 import WasteReworkPareto from './WasteReworkPareto'
 import StainPareto from './StainPareto'
 import { formatKg } from '../deployment/deploymentPivotUtils'
+import { DRIVER_TIPI, calcolaRiga, messaggiVolumi, numero, totaleBeneficio, usaDriver, valoreEffettivo } from './costiBeneficiUtils'
 import ActionPlanFormShared from '../ActionPlanFormShared'
 import ImageUpload from '../ImageUpload'
 import GembaChecklist, { useGembaChecklist, CHECKLIST_GEMBA_STANDARD } from './GembaChecklist'
@@ -181,7 +182,6 @@ function CarlSendModal({ plan, kaizen, anagrafica, onClose, onSent }) {
   const isSug = form.origine !== 'cartellino'
   const destinatario = anagrafica.destinatari?.[form.origine] || ''
   const macchina = anagrafica.macchine.find(item => item.nome === form.macchina)
-
   const invia = async event => {
     event.preventDefault()
     if (busy) return
@@ -212,7 +212,6 @@ function CarlSendModal({ plan, kaizen, anagrafica, onClose, onSent }) {
       setBusy(false)
     }
   }
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div role="dialog" aria-modal="true" aria-label="Invia a CARL" className="w-full max-w-xl rounded-xl bg-white shadow-xl">
@@ -370,7 +369,6 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
   const unitaComune = unita.length === 1 ? unita[0] : ''
   const perditeFonte = sorted.filter(item => (fonte === 'stain' ? item.fonte === 'stain' : item.fonte !== 'stain' && item.fonte !== 'waste_rework'))
   const totaleFonte = perditeFonte.reduce((sum, item) => sum + (num(item.value) || 0), 0)
-
   const sostituisciStain = (items, extra = {}) => {
     const attuali = perdite.filter(item => item.fonte === 'stain')
     if (attuali.length && !confirm(`Sostituire le ${attuali.length} perdite STAIN attuali con quelle caricate?`)) return false
@@ -382,18 +380,15 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
     }))
     return true
   }
-
   const toggle = id => set(current => {
     const attuali = Array.isArray(current.selezionate) ? current.selezionate : []
     return { ...current, selezionate: attuali.includes(id) ? attuali.filter(item => item !== id) : [...attuali, id] }
   })
-
   const rimuovi = id => set(current => ({
     ...current,
     perdite: (current.perdite || []).filter(item => item.id !== id),
     selezionate: (current.selezionate || []).filter(item => item !== id),
   }))
-
   return (
     <StepCard title="2 · Deployment delle perdite">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -421,7 +416,6 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
           ))}
         </select>
       </div>
-
       {fonte === 'waste_rework' && (
         <WasteReworkPareto
           config={dati.waste_config}
@@ -430,7 +424,6 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
           periodo={periodo}
         />
       )}
-
       {fonte === 'stain' && (
         <StainPareto
           meta={dati.stain}
@@ -442,11 +435,9 @@ function DeploymentStep({ kaizen, setKaizen, locked }) {
           onLoad={(items, meta) => sostituisciStain(items, { stain: meta })}
         />
       )}
-
       {fonte === 'manuale' && !locked && (
         <ManualLossForm onAdd={row => set(current => ({ ...current, perdite: [...(current.perdite || []), row] }))} />
       )}
-
       {fonte === 'manuale' && (perditeFonte.length === 0 ? (
         <div className="bg-gray-50 rounded-lg p-8 text-center text-sm text-gray-400">
           Nessuna perdita: inseriscile a mano.
@@ -515,7 +506,6 @@ function ManualLossForm({ onAdd }) {
   const [valore, setValore] = useState('')
   const [unit, setUnit] = useState('kg')
   const [errore, setErrore] = useState('')
-
   const aggiungi = () => {
     const n = num(valore)
     if (!nome.trim()) { setErrore('Indica la perdita'); return }
@@ -530,7 +520,6 @@ function ManualLossForm({ onAdd }) {
     event.preventDefault()
     aggiungi()
   }
-
   return (
     <div className="space-y-1">
       <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8rem_6rem_auto] gap-2">
@@ -647,7 +636,6 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
     const attuale = current.checklist || {}
     return { ...current, checklist: { ...attuale, [key]: { ...(attuale[key] || {}), ...patch } } }
   })
-
   return (
     <div className="space-y-6">
       <StepCard title="3 · Gemba">
@@ -670,11 +658,9 @@ function GembaStep({ kaizen, setKaizen, kaizenId, locked }) {
             />
           </div>
         </div>
-
         <GembaChecklist items={checklistItems} risposte={checklist} onChange={setCheck} locked={locked} />
         <ImageUpload images={dati.immagini || []} onChange={immagini => set({ immagini })} label="" maxImages={20} showCount={false} />
       </StepCard>
-
       <StepCard title="Ripristino delle condizioni di base">
         <RipristinoActionPlans kaizen={kaizen} kaizenId={kaizenId} carl={carl} locked={locked} />
       </StepCard>
@@ -691,7 +677,6 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, locked }) {
   const [loading, setLoading] = useState(true)
   const [errore, setErrore] = useState('')
   const [form, setForm] = useState(null)
-
   const load = async () => {
     setLoading(true)
     try {
@@ -704,15 +689,12 @@ function RipristinoActionPlans({ kaizen, kaizenId, carl, locked }) {
       setLoading(false)
     }
   }
-
   useEffect(() => { load() }, [kaizenId])
-
   const formatDate = value => {
     if (!value) return '—'
     const date = new Date(value)
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('it-IT')
   }
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -848,7 +830,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
   const current = perdite.find(item => item.id === active) || perdite[0]
   const analisi = current ? (dati.analisi?.[current.id] || {}) : {}
   const carl = dati.carl || {}
-
   const load = async () => {
     setLoading(true)
     try {
@@ -861,26 +842,21 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
       setLoading(false)
     }
   }
-
   useEffect(() => { load() }, [kaizenId])
-
   const setAnalisi = patch => updateStep(setKaizen, 'rca', currentDati => {
     const tutte = currentDati.analisi || {}
     const attuale = tutte[current.id] || {}
     return { ...currentDati, voci: perdite, analisi: { ...tutte, [current.id]: { ...attuale, ...patch } } }
   })
-
   const aggiungiPerdita = () => {
     const nuova = { id: uid(), perdita: '' }
     updateStep(setKaizen, 'rca', currentDati => ({ ...currentDati, voci: [...perdite, nuova] }))
     setActive(nuova.id)
   }
-
   const rinominaPerdita = valore => updateStep(setKaizen, 'rca', currentDati => ({
     ...currentDati,
     voci: perdite.map(item => (item.id === current.id ? { ...item, perdita: valore } : item)),
   }))
-
   const rimuoviPerdita = () => {
     if (!confirm(`Rimuovere l’analisi "${current.perdita || 'Senza nome'}"?`)) return
     updateStep(setKaizen, 'rca', currentDati => {
@@ -890,7 +866,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
     })
     setActive('')
   }
-
   const apri = async rootCause => {
     const ok = await persist()
     if (!ok) { setErrore('Salva il Kaizen prima di creare l’Action Plan.'); return }
@@ -912,7 +887,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
       },
     })
   }
-
   if (perdite.length === 0) {
     return (
       <StepCard title="6 · Analisi delle cause (RCA)">
@@ -925,12 +899,10 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
       </StepCard>
     )
   }
-
   const pianiPerdita = plans.filter(plan => plan.route_source?.anomaly_id === current.id)
   const definizione = analisi.definizione || {}
   const effetto = analisi.effetto ?? current.perdita
   const rami = analisi.rami || {}
-
   return (
     <div className="space-y-6">
       <StepCard title="6 · Analisi delle cause (RCA)">
@@ -955,14 +927,12 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         </div>
         {errore && <p role="alert" className="text-sm text-red-700">{errore}</p>}
       </StepCard>
-
       <ProblemDefinition
         key={`def-${current.id}`}
         title={`5W + 1H · ${current.perdita || 'Perdita'}`}
         value={definizione}
         onChange={value => setAnalisi({ definizione: value })}
       />
-
       <StepCard title="Ishikawa">
         <IshikawaDiagram
           key={`ish-${current.id}-${version}`}
@@ -971,7 +941,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
           onChange={data => setAnalisi({ effetto: data.effetto, rami: data.rami })}
         />
       </StepCard>
-
       <StepCard title="5 perché e cause radice">
         <FiveWhysFlowChart
           effetto={effetto}
@@ -983,7 +952,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
           onCreateActionPlan={locked ? undefined : rootCause => apri(rootCause)}
         />
       </StepCard>
-
       <StepCard title="Contromisure">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-gray-600">{loading ? 'Caricamento...' : `${pianiPerdita.length} Action Plan per questa perdita`}</p>
@@ -995,7 +963,6 @@ function RcaStep({ kaizen, setKaizen, kaizenId, locked, persist }) {
         </div>
         <PlanTable plans={pianiPerdita} kaizen={kaizen} carl={carl} locked={locked} loading={loading} onOpen={plan => setForm({ plan, prefill: null })} onReload={load} />
       </StepCard>
-
       {form && (
         <ActionPlanFormShared
           plan={form.plan}
@@ -1072,6 +1039,8 @@ function giorni(dal, al) {
   return Math.round((b - a) / 86400000) + 1
 }
 
+const itDate = value => (value ? String(value).split('-').reverse().join('/') : '')
+
 export function calcolaRisultato({ start, target, attuale, valore }) {
   const s = num(start)
   const t = num(target)
@@ -1092,12 +1061,24 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
   const set = patch => updateStep(setKaizen, 'risultati', patch)
   const setRiga = (id, patch) => set(current => ({ ...current, righe: { ...(current.righe || {}), [id]: { ...((current.righe || {})[id] || {}), ...patch } } }))
   const stain = deployment.stain
+  const driver = dati.driver_info || null
   const [busy, setBusy] = useState(false)
   const [messaggio, setMessaggio] = useState('')
-
+  const [versioni, setVersioni] = useState([])
+  const [driverBusy, setDriverBusy] = useState(false)
+  const [driverMessaggio, setDriverMessaggio] = useState('')
+  const versioneScelta = dati.driver_version || driver?.version_id || versioni[0]?.id || ''
+  useEffect(() => {
+    let attivo = true
+    api.get('/economic-drivers/versions')
+      .then(res => { if (attivo) setVersioni(Array.isArray(res.data) ? res.data : []) })
+      .catch(() => { if (attivo) setDriverMessaggio('Elenco driver non disponibile: inserisci i valori a mano.') })
+    return () => { attivo = false }
+  }, [])
   const rows = obiettivi.map(obiettivo => {
     const riga = righe[obiettivo.id] || {}
     const start = obiettivo.start ?? ''
+    const valoreDriver = valoreEffettivo(riga, driver)
     return {
       id: obiettivo.id,
       label: obiettivo.perdita || 'Senza nome',
@@ -1105,21 +1086,62 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
       start,
       target: obiettivo.target ?? '',
       attuale: riga.attuale ?? '',
-      valore: riga.valore ?? '',
       automatico: riga.automatico === true,
-      ...calcolaRisultato({ start, target: obiettivo.target, attuale: riga.attuale, valore: riga.valore }),
+      driverTipo: riga.driver_tipo || '',
+      deDriver: usaDriver(riga, driver),
+      valoreManuale: riga.valore ?? '',
+      valoreDriver,
+      ...calcolaRiga({ kpi: obiettivo.kpi, start, target: obiettivo.target, attuale: riga.attuale, prodBase: dati.prod_base, prodVerifica: dati.prod_verifica, valore: valoreDriver }),
     }
   })
-  const totale = rows.reduce((sum, row) => sum + (row.beneficio ?? 0), 0)
-  const haBeneficio = rows.some(row => row.beneficio !== null)
+  const { haBeneficio, totale } = totaleBeneficio(rows)
   const costi = num(dati.costi)
   const netto = haBeneficio ? totale - (costi || 0) : null
   const stainRows = rows.filter(row => etichetteStain.has(row.label))
-
+  const righeVolumi = rows.filter(row => row.serveVerifica)
+  const haBase = rows.some(row => row.serveBase)
+  const periodoBaseline = deployment.periodo?.dal && deployment.periodo?.al
+    ? `${itDate(deployment.periodo.dal)} – ${itDate(deployment.periodo.al)}`
+    : stain?.dal && stain?.al ? `${itDate(stain.dal)} – ${itDate(stain.al)}` : ''
+  const periodoVerifica = dati.verifica_dal && dati.verifica_al ? `${itDate(dati.verifica_dal)} – ${itDate(dati.verifica_al)}` : ''
+  const avvisi = [
+    ...messaggiVolumi(rows, dati.prod_base, dati.prod_verifica),
+    ...rows.flatMap(row => row.problemi.map(problema => `${row.label}: ${problema}`)),
+    ...righeVolumi.filter(row => row.evitata !== null && row.valoreDriver === null).map(row => `${row.label}: scegli il driver o inserisci i € per kg.`),
+  ]
+  const leggiDriver = async () => {
+    if (!versioneScelta) { setDriverMessaggio('Nessuna versione driver pubblicata nei Settings: inserisci i valori a mano.'); return }
+    if (!kaizen.reparto || !kaizen.linea) { setDriverMessaggio('Indica reparto e linea nell’Ambito del Kaizen per leggere il driver, oppure inserisci i valori a mano.'); return }
+    setDriverBusy(true)
+    setDriverMessaggio('Lettura driver in corso...')
+    try {
+      const res = await api.get(`/economic-drivers/${versioneScelta}/resolve`, { params: { department: kaizen.reparto, line: kaizen.linea } })
+      const risorsa = res.data?.resource || {}
+      const info = {
+        version_id: res.data?.version_id || versioneScelta,
+        year: res.data?.year || '',
+        filename: res.data?.filename || '',
+        code: risorsa.code || '',
+        description: risorsa.description || '',
+        department: kaizen.reparto,
+        line: kaizen.linea,
+        scarto: numero(risorsa.scarto),
+        rework: numero(risorsa.rework),
+        seconda_qualita: numero(risorsa.seconda_qualita),
+        letto_il: new Date().toISOString(),
+      }
+      set({ driver_version: versioneScelta, driver_info: info })
+      setDriverMessaggio('Driver letti. Scegli il tipo di driver per ogni perdita.')
+    } catch (err) {
+      const dettaglio = err.response?.data?.detail
+      setDriverMessaggio(typeof dettaglio === 'string' ? `${dettaglio}. Puoi inserire i valori a mano.` : 'Lettura driver non riuscita: inserisci i valori a mano.')
+    } finally {
+      setDriverBusy(false)
+    }
+  }
   const leggiStain = async () => {
-    const baseGiorni = stain ? giorni(stain.dal, stain.al) : null
     const verificaGiorni = giorni(dati.verifica_dal, dati.verifica_al)
-    if (!stain?.linea || !baseGiorni) { setMessaggio('Carica prima le perdite da STAIN nel Deployment.'); return }
+    if (!stain?.linea || !giorni(stain.dal, stain.al)) { setMessaggio('Carica prima le perdite da STAIN nel Deployment.'); return }
     if (!verificaGiorni) { setMessaggio('Indica un periodo di verifica valido.'); return }
     if (dati.verifica_dal <= stain.al) { setMessaggio(`La verifica deve iniziare dopo il ${stain.al.split('-').reverse().join('/')}.`); return }
     setBusy(true)
@@ -1130,24 +1152,22 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
         timeout: 180000,
       })
       const pareto = res.data?.pareto || []
-      const fattore = baseGiorni / verificaGiorni
       set(current => {
         const next = { ...(current.righe || {}) }
         stainRows.forEach(row => {
           const trovato = pareto.find(item => [item.codice, item.causale].filter(Boolean).join(' - ') === row.label)
           const kg = trovato ? Number(trovato.kg) || 0 : 0
-          next[row.id] = { ...(next[row.id] || {}), attuale: Math.round(kg * fattore * 100) / 100, automatico: true }
+          next[row.id] = { ...(next[row.id] || {}), attuale: Math.round(kg * 100) / 100, automatico: true }
         })
         return { ...current, righe: next, letto_il: new Date().toISOString() }
       })
-      setMessaggio(`Valori STAIN riportati alla durata della baseline (${baseGiorni} giorni).`)
+      setMessaggio(`Perdite STAIN del periodo di verifica (${verificaGiorni} giorni) riportate in Attuale. Indica le produzioni dei due periodi.`)
     } catch (err) {
       setMessaggio(err.response?.data?.detail || 'Lettura STAIN non riuscita')
     } finally {
       setBusy(false)
     }
   }
-
   if (rows.length === 0) {
     return (
       <StepCard title="7 · Risultati e benefici">
@@ -1155,7 +1175,6 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
       </StepCard>
     )
   }
-
   return (
     <StepCard title="7 · Risultati e benefici">
       {stainRows.length > 0 && (
@@ -1178,8 +1197,53 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
         </div>
       )}
 
+      {righeVolumi.length > 0 && (
+        <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
+          <p className="text-sm font-medium">Volumi prodotti</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {haBase && (
+              <div>
+                <label className={label} htmlFor="std-prod-base">Produzione periodo baseline (kg)</label>
+                <input id="std-prod-base" type="number" min="0" step="any" value={dati.prod_base ?? ''} disabled={locked} onChange={event => set({ prod_base: event.target.value })} className={input} />
+                {periodoBaseline && <span className="mt-1 block text-[11px] text-gray-500">Baseline {periodoBaseline}</span>}
+              </div>
+            )}
+            <div>
+              <label className={label} htmlFor="std-prod-ver">Produzione periodo di verifica (kg)</label>
+              <input id="std-prod-ver" type="number" min="0" step="any" value={dati.prod_verifica ?? ''} disabled={locked} onChange={event => set({ prod_verifica: event.target.value })} className={input} />
+              {periodoVerifica && <span className="mt-1 block text-[11px] text-gray-500">Verifica {periodoVerifica}</span>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {righeVolumi.length > 0 && (
+        <div className="rounded-lg border bg-gray-50 p-3 space-y-3">
+          <p className="text-sm font-medium">Driver economici (€/kg)</p>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+            <div>
+              <label className={label} htmlFor="std-driver-ver">Versione driver</label>
+              <select id="std-driver-ver" value={versioneScelta} disabled={locked || driverBusy} onChange={event => set({ driver_version: event.target.value })} className={input}>
+                {!versioni.length && <option value="">Nessuna versione pubblicata</option>}
+                {versioni.map(item => <option key={item.id} value={item.id}>{item.year} · {item.filename}</option>)}
+              </select>
+            </div>
+            <button type="button" onClick={leggiDriver} disabled={locked || driverBusy || !versioneScelta} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-light disabled:opacity-50">
+              {driverBusy ? 'Lettura...' : 'Leggi driver della linea'}
+            </button>
+          </div>
+          {driver && (
+            <p className="text-xs text-gray-600">
+              {driver.filename} · risorsa {driver.code}{driver.description ? ` ${driver.description}` : ''} · linea {driver.line} · scarto {fmt(driver.scarto)} €/kg · rework {fmt(driver.rework)} €/kg · seconda qualità {fmt(driver.seconda_qualita)} €/kg
+            </p>
+          )}
+          {driver && driver.version_id !== versioneScelta && <p className="text-xs text-amber-800">Versione cambiata: premi “Leggi driver della linea” per usarla.</p>}
+          {driverMessaggio && <p role="status" className="text-xs text-gray-600">{driverMessaggio}</p>}
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm min-w-[860px]">
+        <table className="w-full text-sm min-w-[1180px]">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
               <th className="px-3 py-2 text-left">Perdita</th>
@@ -1187,9 +1251,11 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
               <th className="px-3 py-2 text-right w-24">Start</th>
               <th className="px-3 py-2 text-right w-24">Target</th>
               <th className="px-3 py-2 text-left w-32">Attuale</th>
-              <th className="px-3 py-2 text-right w-24">Variazione</th>
+              <th className="px-3 py-2 text-right w-28">% risparmiata</th>
               <th className="px-3 py-2 text-right w-28">Raggiungimento</th>
+              <th className="px-3 py-2 text-left w-44">Driver</th>
               <th className="px-3 py-2 text-left w-32">€ per unità</th>
+              <th className="px-3 py-2 text-right w-28">Evitato</th>
               <th className="px-3 py-2 text-right w-28">Beneficio €</th>
             </tr>
           </thead>
@@ -1204,12 +1270,36 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
                   <input type="number" step="any" value={row.attuale} disabled={locked} onChange={event => setRiga(row.id, { attuale: event.target.value, automatico: false })} aria-label={`Attuale ${row.label}`} className={input} />
                   {row.automatico && <span className="text-[11px] text-gray-500">da STAIN</span>}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums text-gray-600">{row.variazione === null ? '—' : `${row.variazione > 0 ? '+' : ''}${fmt(row.variazione)}%`}</td>
+                <td className={`px-3 py-2 text-right tabular-nums font-medium ${row.risparmioPct === null ? 'text-gray-400' : row.risparmioPct > 0 ? 'text-green-700' : row.risparmioPct < 0 ? 'text-red-700' : 'text-gray-700'}`}>
+                  {row.risparmioPct === null ? '—' : `${fmt(row.risparmioPct)}%`}
+                </td>
                 <td className={`px-3 py-2 text-right tabular-nums font-medium ${row.raggiungimento === null ? 'text-gray-400' : row.raggiungimento >= 100 ? 'text-green-700' : row.raggiungimento < 0 ? 'text-red-700' : 'text-gray-700'}`}>
                   {row.raggiungimento === null ? '—' : `${fmt(row.raggiungimento)}%`}
                 </td>
                 <td className="px-3 py-2">
-                  <input type="number" min="0" step="any" value={row.valore} disabled={locked} onChange={event => setRiga(row.id, { valore: event.target.value })} aria-label={`Euro per unità ${row.label}`} className={input} />
+                  {row.serveVerifica ? (
+                    <select value={row.driverTipo} disabled={locked} onChange={event => setRiga(row.id, { driver_tipo: event.target.value })} aria-label={`Driver ${row.label}`} className={input}>
+                      <option value="">Seleziona</option>
+                      {DRIVER_TIPI.map(item => {
+                        const valore = item.id === 'manuale' ? null : numero(driver?.[item.id])
+                        return (
+                          <option key={item.id} value={item.id} disabled={item.id !== 'manuale' && valore === null}>
+                            {item.label}{valore !== null ? ` · ${fmt(valore)} €/kg` : ''}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  ) : <span className="text-xs text-gray-400">—</span>}
+                </td>
+                <td className="px-3 py-2">
+                  {row.deDriver ? (
+                    <span className="tabular-nums" title="Valore del driver economico">{fmt(row.valoreDriver)} €/kg</span>
+                  ) : (
+                    <input type="number" min="0" step="any" value={row.valoreManuale} disabled={locked} onChange={event => setRiga(row.id, { valore: event.target.value, ...(row.driverTipo && row.driverTipo !== 'manuale' ? { driver_tipo: 'manuale' } : {}) })} aria-label={`Euro per unità ${row.label}`} className={input} />
+                  )}
+                </td>
+                <td className={`px-3 py-2 text-right tabular-nums ${row.evitata === null ? 'text-gray-400' : row.evitata < 0 ? 'text-red-700' : 'text-gray-700'}`}>
+                  {row.evitata === null ? '—' : `${fmt(row.evitata)} ${row.unitaEvitata}`}
                 </td>
                 <td className={`px-3 py-2 text-right tabular-nums font-medium ${row.beneficio > 0 ? 'text-green-700' : row.beneficio < 0 ? 'text-red-700' : 'text-gray-500'}`}>
                   {row.beneficio === null ? '—' : `${fmt(row.beneficio)} €`}
@@ -1219,8 +1309,12 @@ function RisultatiStep({ kaizen, setKaizen, locked }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-gray-500">Beneficio = (start − attuale) × € per unità. Raggiungimento = riduzione ottenuta / riduzione prevista dal target.</p>
-
+      {avvisi.length > 0 && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-1">
+          {[...new Set(avvisi)].map(testo => <p key={testo}>{testo}</p>)}
+        </div>
+      )}
+      <p className="text-xs text-gray-500">Perdite in kg o %: kg attesi = produzione di verifica × perdita % della baseline; kg evitati = attesi − perdita attuale; beneficio = kg evitati × € per kg del driver. Altre unità: beneficio = (start − attuale) × € per unità. Raggiungimento = riduzione ottenuta / riduzione prevista dal target.</p>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <div className="rounded-lg bg-gray-50 p-3">
           <div className="text-xs text-gray-500 uppercase">Beneficio totale</div>
@@ -1304,13 +1398,11 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
   const [errore, setErrore] = useState('')
   const [creating, setCreating] = useState(null)
   const [preview, setPreview] = useState(null)
-
   const setStandards = next => updateStep(setKaizen, 'standardizzazione', current => ({
     ...current,
     standardizzazione_v2: { ...(current.standardizzazione_v2 || {}), standards: typeof next === 'function' ? next(current.standardizzazione_v2?.standards || []) : next },
   }))
   const patch = (id, values) => setStandards(rows => rows.map(row => (row.id === id ? { ...row, ...values } : row)))
-
   const loadDocuments = async () => {
     try {
       const res = await api.get('/documenti/')
@@ -1322,16 +1414,13 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
       return null
     }
   }
-
   useEffect(() => { loadDocuments() }, [])
-
   const addDocument = (rowId, doc) => {
     if (!doc?._id) return
     setStandards(rows => rows.map(row => (row.id !== rowId || (row.documents || []).some(entry => entry.id === doc._id)
       ? row
       : { ...row, documents: [...(row.documents || []), { id: doc._id, label: documentLabel(doc) }] })))
   }
-
   const handleCreated = async createdId => {
     const current = creating
     setCreating(null)
@@ -1346,9 +1435,7 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
     })
     if (missing) setErrore('Documento creato ma non collegato: collegalo dall’elenco.')
   }
-
   const initial = { titolo: creating?.titolo || '', reparto: kaizen.reparto || '', linea: kaizen.linea || '', macchina: kaizen.macchina || '' }
-
   return (
     <div className="space-y-6">
       <StepCard title="8 · Standardizzazione">
@@ -1416,7 +1503,6 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
           </button>
         )}
       </StepCard>
-
       <TrainingPlan
         stepData={{ dati }}
         allStepsData={kaizen.steps_data || {}}
@@ -1428,7 +1514,6 @@ function StandardizzazioneStep({ kaizen, setKaizen, locked, persist }) {
           return true
         }}
       />
-
       {creating?.mode === 'choice' && (
         <OplChoiceModal
           onClose={() => setCreating(null)}
@@ -1452,11 +1537,9 @@ function EspansioneStep({ kaizen, setKaizen, locked, persist }) {
   const set = patch => updateStep(setKaizen, 'espansione', patch)
   const setRighe = fn => set(current => ({ ...current, righe: fn(Array.isArray(current.righe) ? current.righe : []) }))
   const patch = (id, values) => setRighe(rows => rows.map(row => (row.id === id ? { ...row, ...values } : row)))
-
   useEffect(() => {
     api.get('/reparti/').then(res => setReparti(res.data || [])).catch(() => setReparti([]))
   }, [])
-
   const linee = reparti
     .filter(rep => rep.attivo !== false)
     .flatMap(rep => (rep.linee || []).filter(line => line.attivo !== false).map(line => ({
@@ -1464,7 +1547,6 @@ function EspansioneStep({ kaizen, setKaizen, locked, persist }) {
       reparto: rep.nome,
       linea: line.nome,
     })))
-
   return (
     <div className="space-y-6">
       <StepCard title="9 · Espansione orizzontale">
@@ -1558,7 +1640,6 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
   const [errore, setErrore] = useState('')
   const [notice, setNotice] = useState('')
   const kaizenId = kaizen?._id
-
   const load = async () => {
     if (!kaizenId) return
     try {
@@ -1573,9 +1654,7 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
       setErrore(err.response?.data?.detail || 'MP Info non disponibili')
     }
   }
-
   useEffect(() => { load() }, [kaizenId])
-
   const send = async event => {
     event.preventDefault()
     if (busy) return
@@ -1601,9 +1680,7 @@ function MpInfoStandard({ kaizen, standards, locked, persist }) {
       setBusy(false)
     }
   }
-
   const duplicato = draft && items.some(item => item.standard_id === draft.standard_id && item.pillar_id === draft.pillar_id)
-
   return (
     <StepCard title="MP Info · facoltative">
       <div className="flex flex-wrap items-center gap-2">
