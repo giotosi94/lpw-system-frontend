@@ -18,6 +18,7 @@ import KaizenGantMasterPlan from '../components/kaizen/KaizenGantMasterPlan'
 import StoricoAnalisiModal from '../components/pillar/StoricoAnalisiModal'
 import HoshinKpiTab from '../components/pillar/HoshinKpiTab'
 import PillarKpiTable from '../components/pillar/PillarKpiTable'
+import MaturityGridTab from '../components/pillar/MaturityGridTab'
 
 function readableColor(value) {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(value || '').trim())
@@ -123,7 +124,7 @@ export default function PillarDetailPage() {
       {activeTab === 'kaizen' && <KaizenList kaizens={kaizens} pillar={pillar} />}
       {activeTab === 'action_plan' && <ActionPlanTab key={pillar._id} actionPlans={actionPlans} pillar={pillar} color={color} onReload={loadAll} />}
       {activeTab === 'skill_matrix' && <SkillMatrixTab pillar={pillar} color={color} />}
-      {activeTab === 'maturity' && <MaturityPlaceholder color={color} />}
+      {activeTab === 'maturity' && <MaturityGridTab key={pillar._id} pillar={pillar} color={color} />}
     </div>
   )
 }
@@ -2418,18 +2419,6 @@ function KaizenList({ kaizens, pillar }) {
             ))}
           </tbody>
         </table>
-      </div>
-    </div>
-  )
-}
-
-function MaturityPlaceholder({ color }) {
-  return (
-    <div className="lpw-card p-8 text-center">
-      <h2 className="text-2xl font-bold mb-1">Maturity Grid</h2>
-      <p className="text-sm text-gray-500 mb-4">Audit JIPM World-Class Manufacturing</p>
-      <div className="bg-gradient-to-r from-blue-50 to-purple-50 border-l-4 border-blue-400 p-4 rounded-r-lg max-w-lg mx-auto">
-        <div className="font-bold text-blue-900 mb-1">In sviluppo futuro</div>
       </div>
     </div>
   )
